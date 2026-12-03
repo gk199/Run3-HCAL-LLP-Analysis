@@ -74,6 +74,7 @@ Usage (same flags as MisTagParametrization_3D_optimized.py):
 Optional extra flags:
   --sideband_low 0.5      # override the era-derived depth sideband lower bound
   --pv_split              # PV systematic from a PV-binned prediction (see below)
+  --ht_cut 200            # only events with eventHT > 200 GeV (output in <OUT_BASE>_HT200/)
 
 PV systematic: two modes
 ------------------------
@@ -267,16 +268,23 @@ output_dir = os.path.join(OUT_BASE, "outPlots_3D")
 # False: PV cut on the CR only (default).  True: PV cut on every region.
 PV_SPLIT = False
 
+# Optional event-level eventHT > HT_CUT [GeV] applied to every region (set by --ht_cut).
+# None = no HT cut (default).
+HT_CUT = None
 
-def configure_pv_mode(pv_split):
+
+def configure_pv_mode(pv_split, ht_cut=None):
     """Set the PV treatment and the matching output directories (see module docstring)."""
-    global PV_SPLIT, OUT_BASE, output_dir
+    global PV_SPLIT, HT_CUT, OUT_BASE, output_dir
     PV_SPLIT   = pv_split
+    HT_CUT     = ht_cut
     OUT_BASE   = OUT_BASE_PV_SPLIT if pv_split else OUT_BASE_DEFAULT
     if hlts_to_exclude:            # keep HLT-excluded output apart from the nominal
         OUT_BASE += "_exclHLT"
     if USE_PV_AXIS:                # keep PV-axis output apart from the eta-binned nominal
         OUT_BASE += "_PVaxis"
+    if HT_CUT is not None:         # keep HT-cut output apart from the nominal
+        OUT_BASE += f"_HT{HT_CUT:g}"
     output_dir = os.path.join(OUT_BASE, "outPlots_3D")
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
@@ -1132,6 +1140,10 @@ def parseArgs():
                              "CR only, so the PV systematic comes from a PV-binned prediction. "
                              f"Output goes to {OUT_BASE_PV_SPLIT}/ instead of {OUT_BASE_DEFAULT}/. "
                              "Omit to get the default CR-only PV variation.")
+    parser.add_argument("--ht_cut",                 action="store", default=None, type=float,
+                        help="Only use events with eventHT > HT_CUT [GeV] in every region, "
+                             "e.g. --ht_cut 200. Output goes to <OUT_BASE>_HT<cut>/. "
+                             "Omit for no HT cut (default).")
 
     # --- Always required ---
     parser.add_argument("-b", "--b_tag_combined",  action="store_true",
@@ -1262,6 +1274,8 @@ def _build_rdf_base(era_key):
     hlt_excl = hlt_exclusion_filter(rdf)
     if hlt_excl:
         rdf_filtered = rdf_filtered.Filter(hlt_excl, "HLT exclusion")
+    if HT_CUT is not None:
+        rdf_filtered = rdf_filtered.Filter(f"eventHT > {HT_CUT}", f"eventHT > {HT_CUT:g}")
     if is_mc:
         rdf_filtered = rdf_filtered.Filter("Pass_WPlusJets >= 0", "W+Jets selection")
     return rdf_filtered
@@ -1358,9 +1372,11 @@ def _run_one(rdf_base, row, b_tag_combined_flag, sideband_low_override=None):
 def main():
     print("Parsing arguments...")
     args = parseArgs()
-    configure_pv_mode(args.pv_split)
+    configure_pv_mode(args.pv_split, args.ht_cut)
     print(f"PV treatment: {'split in all regions' if PV_SPLIT else 'CR only (default)'}"
           f"  ->  output under {OUT_BASE}/")
+    if HT_CUT is not None:
+        print(f"HT cut: eventHT > {HT_CUT:g} GeV applied to every region")
 
     # Enable multi-threading once, before any RDataFrame is created
     if args.threads > 0:
