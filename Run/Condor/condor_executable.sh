@@ -62,7 +62,8 @@ pip3 install awkward
 pip3 install zipp
 
 echo "Evaluating DNN..."
-if echo "$ds_in" | grep -qE "Run2022|Run2023C|2022preEE|2022postEE"; then
+# preBPix eras (data 2022 + 2023C; MC 2022preEE, 2022postEE, 2023preBPix) --> cat12 models; postBPix --> cat3
+if echo "$ds_in" | grep -qE "Run2022|Run2023C|2022preEE|2022postEE|2023preBPix"; then
     DNN_DEPTH="Evaluate/depth_model_v7_cat12.keras"
     DNN_INCL="Evaluate/inclusive_model_v7_cat12.keras"
 else
