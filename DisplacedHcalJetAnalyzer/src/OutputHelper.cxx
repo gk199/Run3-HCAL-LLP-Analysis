@@ -69,7 +69,8 @@ void DisplacedHcalJetAnalyzer::DeclareOutputTrees(){
 		// with p=0.6505 keep) when that is the only analysis L1SingleLLPJet HLT (excluding
 		// DelayedJet40) that fired, else 1.
 		"HLT_prescale_weight",
-		"puWeight", "puWeightUp", "puWeightDown"
+		"puWeight", "puWeightUp", "puWeightDown",
+		"event_HLT_HT_weight", "event_L1_HT_weight",
 	};
 
 	for (int i = 0; i < (int)L1_Indices.size(); i++) {
@@ -77,6 +78,8 @@ void DisplacedHcalJetAnalyzer::DeclareOutputTrees(){
 	}
 
 	vector<string> myvars_vec = {};
+
+	vector<string> myvars_vec_bool = {};
 
 	vector<string> myvars_string = { "era" };
 
@@ -100,6 +103,19 @@ void DisplacedHcalJetAnalyzer::DeclareOutputTrees(){
 		myvars_float.push_back( Form("jet%d_E", i) );
 		myvars_float.push_back( Form("jet%d_Mass", i) );
 		myvars_float.push_back( Form("jet%d_JetArea", i) );
+
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_L1",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_Varied_L1",i) ); 
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_HLT1a",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_Varied_HLT1a",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_HLT1b",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_Varied_HLT1b",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_HLT2",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_Varied_HLT2",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_HLT3a",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_Varied_HLT3a",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_HLT3b",i) );
+		myvars_vec_bool.push_back( Form("jet%d_Tagged_Varied_HLT3b",i) );
 
 		// uncorrected and no JER (MC) jets
 		myvars_float.push_back( Form("jet%dRaw_E", i) );
@@ -330,6 +346,18 @@ void DisplacedHcalJetAnalyzer::DeclareOutputTrees(){
 	myvars_bool.push_back("Flag_trkPOG_logErrorTooManyClusters");
 	myvars_bool.push_back("Flag_METFilters_2022_2023_PromptReco");
 
+	myvars_bool.push_back("L1Jet_Nom");
+	myvars_bool.push_back("L1Jet_Var");
+
+	vector<string> trigPaths = {"HLT1a", "HLT1b", "HLT2", "HLT3a", "HLT3b"};
+	vector<int>    trigLegs  = {2, 2, 2, 3, 3};
+	for (size_t p = 0; p < trigPaths.size(); p++) {
+		for (int k = 0; k < trigLegs[p]; k++) {
+			myvars_bool.push_back(Form("Trig_%s_Nom_Leg%d", trigPaths[p].c_str(), k));
+			myvars_bool.push_back(Form("Trig_%s_Var_Leg%d", trigPaths[p].c_str(), k));
+		}
+	}
+
 	cout<<"Creating new trees for the following:"<<endl;
 	if( treenames.size() == 0 ) cout<<"WARNING: No treenames specified!"<<endl;
 	for( auto treename: treenames ){
@@ -348,6 +376,9 @@ void DisplacedHcalJetAnalyzer::DeclareOutputTrees(){
 
 		for( auto var: myvars_vec )
 			tree_output[treename]->Branch( Form("%s",var.c_str()), &tree_output_vars_vec[var] );		
+
+		for( auto var: myvars_vec_bool )
+			tree_output[treename]->Branch( Form("%s",var.c_str()), &tree_output_vars_vec_bool[var] );		
 
 		for( auto var: myvars_string )
 			tree_output[treename]->Branch( Form("%s",var.c_str()), &tree_output_vars_string[var] );		
@@ -527,6 +558,9 @@ void DisplacedHcalJetAnalyzer::ResetOutputBranches( string treename ){
 	for( const auto &pair : tree_output_vars_vec )
 		tree_output_vars_vec[pair.first].clear();	
 
+	for( const auto &pair : tree_output_vars_vec_bool )
+		tree_output_vars_vec_bool[pair.first].clear();
+
 	// Jet Trees //
 
 	for( const auto &pair : jet_tree_output_vars_int )
@@ -544,6 +578,147 @@ void DisplacedHcalJetAnalyzer::ResetOutputBranches( string treename ){
 	for( const auto &pair : jet_tree_output_vars_vec )
 		jet_tree_output_vars_vec[pair.first].clear();
 
+}
+/* ====================================================================================================================== */
+float DisplacedHcalJetAnalyzer::GetEventL1HTWeight( float HT ){
+
+	if( isData ) return 1.0;
+
+	static const double HT_L1[] = {
+	    75, 125, 175, 225, 275, 325, 375, 425,
+	    475, 525, 575, 625.0, 1252.5
+	};
+	
+//with QCD
+//	static const double SF_L1[] = {
+//	    1.000, 3.741, 1.746, 0.955, 0.922, 0.972, 0.989, 0.999,
+//	    1, 1, 1
+//	};
+//with W+jets
+	static const double SF_L1[] = {
+	    1.000, 3.608, 1.575, 1.112, 1.055, 1.046, 1.026, 1.016,
+	    1.006, 1.003, 1.002, 1.000, 1.000
+	};
+
+	static const int N_L1 = sizeof(HT_L1)/sizeof(double);
+
+        for (int b = 0; b < N_L1; ++b) {
+            if (HT < HT_L1[b] || b == N_L1 - 1) {
+        	if (debug) cout << "[GetEventL1HTWeight]="
+                         << " HT=" << HT << " SF=" << weight << endl;
+
+                return SF_L1[b];
+            }
+        }
+	if (debug) cout<<"WARNING: no event L1 HT weight returning 1.0"<<endl;
+	return 1.0;
+}
+/* ====================================================================================================================== */
+float DisplacedHcalJetAnalyzer::GetEventHLTHTWeight( float HT ){
+
+    if( isData ) return 1.0;
+
+    // ============================================================
+    // 2023postBPix
+    // ============================================================
+
+    // HT170 SF DisplacedTrack
+    static const double HT_DisplacedTrack_23post[] = {
+        37.5, 52.5, 67.5, 82.5, 97.5, 112.5, 127.5,
+        142.5, 157.5, 172.5, 187.5, 202.5, 217.5, 232.5, 247.5,
+        262.5, 277.5, 292.5, 307.5, 322.5, 337.5, 352.5, 367.5,
+        382.5, 397.5, 412.5, 1252.5
+    };
+    static const double SF_DisplacedTrack_23post[] = {
+        0.35, 0.616, 1.252, 1.621, 1.44, 1.57, 1.453,
+        1.103, 0.975, 0.952, 0.974, 0.989, 0.991, 0.992, 0.996,
+        0.999, 0.999, 0.999, 1, 0.999, 1, 1, 1,
+        1, 1.001, 1, 1
+    };
+    static const int N_DisplacedTrack_23post = sizeof(HT_DisplacedTrack_23post) / sizeof(HT_DisplacedTrack_23post[0]);
+
+    // HT200 SF Inclusive1PtrkShortSig5
+    static const double HT_Inclusive1PtrkShortSig5_23post[] = {
+        37.5, 52.5, 67.5, 82.5, 97.5, 112.5,
+        127.5, 142.5, 157.5, 172.5, 187.5, 202.5, 217.5, 232.5,
+        247.5, 262.5, 277.5, 292.5, 307.5, 322.5, 337.5, 352.5,
+        367.5, 1252.5
+    };
+    static const double SF_Inclusive1PtrkShortSig5_23post[] = {
+        0.372, 0.656, 1.62, 2.52, 2.03, 2.38,
+        1.71, 1.71, 1.32, 0.995, 0.895, 0.877, 0.906, 0.942,
+        0.961, 0.976, 0.986, 0.992, 0.995, 0.997, 0.998, 0.999,
+        1.000, 1.00
+    };
+    static const int N_Inclusive1PtrkShortSig5_23post = sizeof(HT_Inclusive1PtrkShortSig5_23post) / sizeof(HT_Inclusive1PtrkShortSig5_23post[0]);
+
+    // HT320 SF Inclusive
+    static const double HT_Inclusive_23post[] = {
+        37.5, 82.5, 97.5, 112.5, 127.5, 142.5, 157.5, 172.5,
+        187.5, 202.5, 217.5, 232.5, 247.5, 262.5, 277.5, 292.5,
+        307.5, 322.5, 337.5, 352.5, 367.5, 382.5, 397.5, 412.5,
+        427.5, 442.5, 457.5, 472.5, 487.5, 502.5, 1252.5
+    };
+    static const double SF_Inclusive_23post[] = {
+        0.024, 0.867, 0.804, 3.795, 0.569, 1.168, 0.537, 0.421,
+        0.542, 0.443, 0.318, 0.353, 0.308, 0.362, 0.372, 0.353,
+        0.396, 0.457, 0.564, 0.672, 0.774, 0.852, 0.91, 0.945,
+        0.966, 0.982, 0.99, 0.994, 0.996, 0.998, 1
+    };
+    static const int N_Inclusive_23post = sizeof(HT_Inclusive_23post) / sizeof(HT_Inclusive_23post[0]);
+
+    // ============================================================
+    // select the tables for the current era
+    // ============================================================
+    const double *HT_DT, *SF_DT, *HT_I1P, *SF_I1P, *HT_I, *SF_I;
+    int N_DT, N_I1P, N_I;
+
+    if (currentEra_ == "2023postBPix") {
+        HT_DT  = HT_DisplacedTrack_23post;          SF_DT  = SF_DisplacedTrack_23post;          N_DT  = N_DisplacedTrack_23post;
+        HT_I1P = HT_Inclusive1PtrkShortSig5_23post; SF_I1P = SF_Inclusive1PtrkShortSig5_23post; N_I1P = N_Inclusive1PtrkShortSig5_23post;
+        HT_I   = HT_Inclusive_23post;               SF_I   = SF_Inclusive_23post;               N_I   = N_Inclusive_23post;
+    }
+    // to be implemented:
+    // else if (currentEra_ == "2022postEE" || currentEra_ == "2023preBPix") { ... }
+    else {
+        return 1.0;
+    }
+
+    for (int i = 0; i < (int)HLT_Names.size(); i++) {
+
+        if (HLT_Names[i].find("L1SingleLLPJet") == string::npos) continue;
+        if (HLT_Names[i] == "HLT_L1SingleLLPJet") continue;
+        if (i >= (int)HLT_Decision->size() || !HLT_Decision->at(i)) continue;
+
+        const double* binEdges;
+        const double* sfVals;
+        int nBins;
+
+        if (HLT_Names[i].find("Inclusive1PtrkShortSig5") != string::npos) {
+            binEdges = HT_I1P; sfVals = SF_I1P; nBins = N_I1P;
+        } else if (HLT_Names[i].find("DisplacedTrack") != string::npos) {
+            binEdges = HT_DT;  sfVals = SF_DT;  nBins = N_DT;
+        } else if (HLT_Names[i].find("Inclusive") != string::npos) {
+            binEdges = HT_I;   sfVals = SF_I;   nBins = N_I;
+        } else {
+            continue;
+        }
+
+        float weight = 1.0;
+        for (int b = 0; b < nBins; ++b) {
+            if (HT < binEdges[b] || b == nBins - 1) {
+                weight = sfVals[b];
+                break;
+            }
+        }
+
+        if (debug) cout << "[GetEventHLTHTWeight] fired=" << HLT_Names[i]
+                         << " HT=" << HT << " SF=" << weight << endl;
+
+        return weight;
+    }
+
+    return 1.0;  // no qualifying path fired
 }
 
 /* ====================================================================================================================== */
@@ -647,7 +822,8 @@ void DisplacedHcalJetAnalyzer::FillOutputTrees( string treename, map<string, boo
 	tree_output_vars_float["eventHT"]   = EventHT();
 	tree_output_vars_float["weight"]	= weight; // from SetWeight() in WeightsHelper.cxx
 	tree_output_vars_float["lumi_frac"]	= lumi_frac; // from SetWeight() in WeightsHelper.cxx
-	tree_output_vars_float["event_weight"]	= event_weight; 
+	tree_output_vars_float["event_HLT_HT_weight"] =  GetEventHLTHTWeight(tree_output_vars_float["eventHT"]);
+	tree_output_vars_float["event_L1_HT_weight"] =  GetEventL1HTWeight(tree_output_vars_float["eventHT"]);
 
 	for (int i = 0; i < HLT_Indices.size(); i++) {
 		tree_output_vars_bool[HLT_Names[i]] = HLT_Decision->at(i);
@@ -770,6 +946,31 @@ void DisplacedHcalJetAnalyzer::FillOutputTrees( string treename, map<string, boo
 	tree_output_vars_bool["Flag_trkPOG_logErrorTooManyClusters"] = Flag_trkPOG_logErrorTooManyClusters;
 	tree_output_vars_bool["Flag_METFilters_2022_2023_PromptReco"] = Flag_METFilters_2022_2023_PromptReco;
 
+	bool l1Nom = false, l1Var = false;
+	for (int j = 0; j < n_jet; j++) {
+		if (jet_Tagged_L1->at(j)[0]) l1Nom = true;
+		if (jet_Tagged_Varied_L1->at(j)[0]) l1Var = true;
+	}
+
+	tree_output_vars_bool["L1Jet_Nom"] = l1Nom;
+	tree_output_vars_bool["L1Jet_Var"] = l1Var;
+	vector<string> trigPaths = {"HLT1a", "HLT1b", "HLT2", "HLT3a", "HLT3b"};
+	vector<int>    trigLegs  = {2, 2, 2, 3, 3};
+	vector<vector<vector<bool>>*> tagNom = {jet_Tagged_HLT1a, jet_Tagged_HLT1b, jet_Tagged_HLT2, jet_Tagged_HLT3a, jet_Tagged_HLT3b};
+	vector<vector<vector<bool>>*> tagVar = {jet_Tagged_Varied_HLT1a, jet_Tagged_Varied_HLT1b, jet_Tagged_Varied_HLT2, jet_Tagged_Varied_HLT3a, jet_Tagged_Varied_HLT3b};
+
+	for (size_t p = 0; p < trigPaths.size(); p++) {
+		for (int k = 0; k < trigLegs[p]; k++) {
+			int nNom = 0, nVar = 0;
+			for (int j = 0; j < n_jet; j++) {
+				if (tagNom[p]->at(j)[k]) nNom++;
+				if (tagVar[p]->at(j)[k]) nVar++;
+			}
+			tree_output_vars_bool[Form("Trig_%s_Nom_Leg%d", trigPaths[p].c_str(), k)] = (nNom >= 2);
+			tree_output_vars_bool[Form("Trig_%s_Var_Leg%d", trigPaths[p].c_str(), k)] = (nVar >= 2);
+		}
+	}
+
 	tree_output_vars_int["RechitN_1GeV"] = 0; 
 	tree_output_vars_int["RechitN_5GeV"] = 0; 
 	tree_output_vars_int["RechitN_10GeV"] = 0; 
@@ -814,6 +1015,24 @@ void DisplacedHcalJetAnalyzer::FillOutputTrees( string treename, map<string, boo
 		tree_output_vars_float[Form("jet%d_E", valid_jet)] 		= jet_E->at(i);
 		tree_output_vars_float[Form("jet%d_Mass", valid_jet)] 	= jet_Mass->at(i);
 		tree_output_vars_float[Form("jet%d_JetArea", valid_jet)]= jet_JetArea->at(i);
+
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_L1", valid_jet)] 	= jet_Tagged_L1->at(i);
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_Varied_L1", valid_jet)] = jet_Tagged_Varied_L1->at(i);
+
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_HLT1a", valid_jet)]      = jet_Tagged_HLT1a->at(i);
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_Varied_HLT1a", valid_jet)]  = jet_Tagged_Varied_HLT1a->at(i);
+
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_HLT1b", valid_jet)]      = jet_Tagged_HLT1b->at(i);
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_Varied_HLT1b", valid_jet)] = jet_Tagged_Varied_HLT1b->at(i);
+
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_HLT2", valid_jet)]      = jet_Tagged_HLT2->at(i);
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_Varied_HLT2", valid_jet)] = jet_Tagged_Varied_HLT2->at(i);
+
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_HLT3a", valid_jet)]      = jet_Tagged_HLT3a->at(i);
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_Varied_HLT3a", valid_jet)] = jet_Tagged_Varied_HLT3a->at(i);
+
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_HLT3b", valid_jet)]      = jet_Tagged_HLT3b->at(i);
+		tree_output_vars_vec_bool[Form("jet%d_Tagged_Varied_HLT3b", valid_jet)]      = jet_Tagged_Varied_HLT3b->at(i);
 
 		tree_output_vars_int[Form("jet%d_PileupE", valid_jet)] 		= jet_PileupE->at(i);
 		tree_output_vars_int[Form("jet%d_PileupIdFlag", valid_jet)] = jet_PileupIdFlag->at(i);
