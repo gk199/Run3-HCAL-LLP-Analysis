@@ -578,8 +578,9 @@ def run_cutflow(
     # The "weight" branch is normalised to the FULL Run-3 luminosity, so the
     # cutflow above counts this sample as if it alone represented the whole
     # dataset. "lumi_frac" is the event's era share of that total (era1 preEE
-    # 0.1282, era2 postEE+preBPix 0.7165, era3 postBPix 0.1553), so applying it
-    # gives the era's true contribution and makes yields from different eras
+    # 0.1282, era2 postEE+preBPix 0.7165, era3 postBPix 0.1553; samples with a
+    # separate 2023preBPix file split era2 into postEE 0.4281 + preBPix 0.2883),
+    # so applying it gives the era's true contribution and makes yields from different eras
     # summable. It is applied per event, which is the only correct treatment for
     # a mixed-era sample where lumi_frac varies event to event.
     if use_lumi_frac:
@@ -612,8 +613,10 @@ def run_cutflow(
     # included, so they describe the menu as it actually ran.  What that weight
     # does (OutputHelper.cxx:629) is narrow: it is 1 for every event except one
     # where HLT_..._DisplacedDijet35_Inclusive1PtrkShortSig5 fired and no other
-    # L1SingleLLPJet HLT did — that path was prescaled off for 27.67% of
-    # postEE/preBPix and disabled outright in postBPix.  So:
+    # L1SingleLLPJet HLT did — that path was prescaled off during 2023C (27.67%
+    # of postEE+preBPix; so 0 in postEE and 68.76% of preBPix for samples with a
+    # separate 2023preBPix file, see GetHLT35KeepProbability) and disabled
+    # outright in postBPix.  So:
     #   * for any group other than DisplacedDijet35 the weight is identically 1
     #     (firing one of its paths is itself an "other L1SingleLLPJet HLT"), and
     #     including it changes the numerator not at all;

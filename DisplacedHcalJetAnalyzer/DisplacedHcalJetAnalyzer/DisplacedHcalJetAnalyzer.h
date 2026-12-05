@@ -77,6 +77,7 @@ public :
    float weight_unskimmed = 1;
    double lumi_samplefrac = 1.0;
    double lumi_frac = 1.0;
+   bool has_2023preBPix_sample_ = false; // set in SetWeight(): true if this sample has its own 2023preBPix (Run3Summer23) file
 
    Long64_t NEvents   = -1; 
    Long64_t NEvents_HLT = -1;
@@ -1035,6 +1036,7 @@ public :
    virtual void   FillOutputTrees( string treename, map<string, bool> Pass_EventSelections = {} );
    virtual void   FillOutputJetTrees( string treename, int jetIndex, map<string, bool> Pass_EventSelections = {} );
    virtual void   WriteOutputTrees();
+   virtual double GetHLT35KeepProbability();
    virtual void   SetHistCategories();
    virtual void   BookHists();
    virtual void   FillHists(string cat = "");
@@ -1044,6 +1046,7 @@ public :
    virtual void   SetWeight( string infiletag );
 	virtual double GetNEventsProduced(string infiletag);
 	virtual double GetSignalBRxSigma(string infiletag);
+	virtual bool   HasSeparate2023preBPixSample(string infiletag);
 
 };
 

@@ -56,12 +56,19 @@ void DisplacedHcalJetAnalyzer::SetWeight(string infiletag){
     if ( !data && infiletag.find("CTau") != string::npos && NEvents_produced == 1) weight = 1;
 	// lumi_samplefrac  = lumiNum/lumi;
     
+    // Era share of the total lumi. Samples with their own 2023preBPix (Run3Summer23) file get one share per era.
+    // Older samples have no such file, so their 2022postEE file also covers the 2023preBPix lumi
+    // (and any other 2023preBPix MC, e.g. background, keeps lumi_frac = 1 as before).
+    has_2023preBPix_sample_ = HasSeparate2023preBPixSample(infiletag);
+
     if      (!data && currentEra_ == "2022preEE")    lumi_frac = lumi_preEE/lumi;
-    else if (!data && currentEra_ == "2022postEE")   lumi_frac = (lumi_postEE + lumi_preBPix)/lumi;
-    // else if (!data && currentEra_ == "2023preBPix")  lumi_frac = lumi_preBPix/lumi;
+    else if (!data && currentEra_ == "2022postEE")   lumi_frac = has_2023preBPix_sample_ ? lumi_postEE/lumi
+                                                                                           : (lumi_postEE + lumi_preBPix)/lumi;
+    else if (!data && currentEra_ == "2023preBPix" && has_2023preBPix_sample_) lumi_frac = lumi_preBPix/lumi;
     else if (!data && currentEra_ == "2023postBPix") lumi_frac = lumi_postBPix/lumi;
-	
+
     cout<<"  weight   --> "<<weight<<" (event-by-event weight components included later)"<<endl;
+    cout<<"  has separate 2023preBPix sample --> "<<has_2023preBPix_sample_<<endl;
     cout<<"  lumi_frac   --> "<<lumi_frac<<endl;
 
 	cout<<endl;
@@ -212,6 +219,21 @@ double DisplacedHcalJetAnalyzer::GetNEventsProduced(string infiletag){
     MCTag_to_NEvents["HToSSTo4B_MH350_MS80_CTau500_Premix_2022preEE"] = 39291;
     MCTag_to_NEvents["HToSSTo4B_MH350_MS80_CTau500_Premix_2023postBPix_batch2"] = 40000;
 
+    // Central Samples, high stats (MH125), ntupler datasets "CentralSignal_RAW_HToSSTo4B_*"
+    // DAS: /HTo2LongLivedTo4b_MH-125_MFF-<MS>_CTau-<CTau>mm_TuneCP5_13p6TeV_pythia8/Run3Summer2*/GEN-SIM-RAW
+    // 40M events produced in each campaign: Run3Summer22 (2022preEE), Run3Summer22EE (2022postEE),
+    // Run3Summer23 (2023preBPix) and Run3Summer23BPix (2023postBPix). Same N in every era, so one key covers all four
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau3000"]  = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau10000"] = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau3000"]  = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau10000"] = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau3000"]  = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau10000"] = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau3000"]  = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau10000"] = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau3000"]  = 40000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau10000"] = 40000000;
+
     // MCTag_to_NEvents["LLP_MC_125_mX50_batch1"] = 998000;
     // MCTag_to_NEvents["LLP_MC_125_mX50_batch2"] = 2994000;
     // MCTag_to_NEvents["LLP_MC_250_mX120_batch1"] = 997090;
@@ -255,6 +277,35 @@ double DisplacedHcalJetAnalyzer::GetNEventsProduced(string infiletag){
 	cout<<"  NEvents  --> "<<NEvents_produced<<endl;
 
 	return NEvents_produced;
+}
+
+/* ====================================================================================================================== */
+bool DisplacedHcalJetAnalyzer::HasSeparate2023preBPixSample(string infiletag){
+
+	if( debug ) cout<<"DisplacedHcalJetAnalyzer::HasSeparate2023preBPixSample()"<<endl;
+
+    // Samples produced in all four campaigns: Run3Summer22 (2022preEE), Run3Summer22EE (2022postEE),
+    // Run3Summer23 (2023preBPix) and Run3Summer23BPix (2023postBPix). These have their own 2023preBPix file.
+    // Older samples were not produced in Run3Summer23: their 2022postEE file also stands in for the 2023preBPix lumi.
+    // Used for lumi_frac (SetWeight) and the DisplacedDijet35 prescale weight (GetHLT35KeepProbability)
+    vector<string> samples_with_2023preBPix = {
+        // Central Samples, high stats (MH125), ntupler datasets "CentralSignal_RAW_HToSSTo4B_*"
+        "HToSSTo4B_MH125_MS15_CTau3000",
+        "HToSSTo4B_MH125_MS15_CTau10000",
+        "HToSSTo4B_MH125_MS23_CTau3000",
+        "HToSSTo4B_MH125_MS23_CTau10000",
+        "HToSSTo4B_MH125_MS30_CTau3000",
+        "HToSSTo4B_MH125_MS30_CTau10000",
+        "HToSSTo4B_MH125_MS40_CTau3000",
+        "HToSSTo4B_MH125_MS40_CTau10000",
+        "HToSSTo4B_MH125_MS55_CTau3000",
+        "HToSSTo4B_MH125_MS55_CTau10000",
+    };
+
+    for (const string& sample : samples_with_2023preBPix) {
+        if (infiletag.find(sample) != string::npos) return true;
+    }
+    return false;
 }
 
 /* ====================================================================================================================== */

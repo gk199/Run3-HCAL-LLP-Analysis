@@ -722,6 +722,22 @@ float DisplacedHcalJetAnalyzer::GetEventHLTHTWeight( float HT ){
 }
 
 /* ====================================================================================================================== */
+double DisplacedHcalJetAnalyzer::GetHLT35KeepProbability(){
+
+	// Probability to keep an MC event in which only the DisplacedDijet35 path fired (used for HLT_prescale_weight).
+	// The _35_ path was prescaled during 2023C only: 12.35 fb^-1, i.e. 27.67% of postEE + preBPix (44.64 fb^-1).
+	//   Samples with a separate 2023preBPix file (has_2023preBPix_sample_, set in SetWeight):
+	//     2022postEE  : never prescaled               --> 1.0
+	//     2023preBPix : prescaled for 12.35 / 17.96   --> 1 - 0.6876 = 0.3124
+	//   Older samples (2022postEE file stands in for postEE + preBPix):
+	//     2022postEE / 2023preBPix : combined average --> 1 - 0.2767 = 0.7233
+	// Lumi-weighted, the separate values give back the combined one: (26.67*1.0 + 17.96*0.3124) / 44.64 = 0.7233
+	if (currentEra_ == "2022postEE")  return has_2023preBPix_sample_ ? 1.0    : 0.7233;
+	if (currentEra_ == "2023preBPix") return has_2023preBPix_sample_ ? 0.3124 : 0.7233;
+	return 1.0;
+}
+
+/* ====================================================================================================================== */
 float DisplacedHcalJetAnalyzer::GetPileupWeight( const string &variation ){
 
 	if( isData ) return 1.0;
@@ -857,7 +873,8 @@ void DisplacedHcalJetAnalyzer::FillOutputTrees( string treename, map<string, boo
 	// HLT prescale weight — corrects for the _35_ dijet variant being prescaled in some eras.
 	// This is a prescale correction, not a trigger efficiency: 1 unless the prescale caused a loss.
 	//   preEE MC / data: no prescale correction needed → always 1
-	//   postEE + preBPix MC: _35_ prescaled for 27.67% of era → if only _35_ fired, accept with prob 0.7233
+	//   postEE / preBPix MC: _35_ prescaled during 2023C → if only _35_ fired, accept with prob GetHLT35KeepProbability()
+	//                        (postEE 1.0, preBPix 0.3124 for samples with a separate preBPix file; 0.7233 for both otherwise)
 	//   postBPix MC: _35_ fully disabled → if only _35_ fired, weight 0
 	float hlt_prescale_weight = 1.0f;
 	static bool hlt_prescale_debug_printed = false;
@@ -878,7 +895,7 @@ void DisplacedHcalJetAnalyzer::FillOutputTrees( string treename, map<string, boo
 		}
 		if (hlt35 && !other_llpjet_hlt) {
 			TRandom3 hlt_rng(lumiNum * 1000033u + (UInt_t)eventNum);
-			hlt_prescale_weight = (hlt_rng.Uniform() < 0.7233) ? 1.0f : 0.0f;
+			hlt_prescale_weight = (hlt_rng.Uniform() < GetHLT35KeepProbability()) ? 1.0f : 0.0f;
 		}
 	}
 	if (!isData && currentEra_ == "2023postBPix") {
@@ -1373,7 +1390,7 @@ void DisplacedHcalJetAnalyzer::FillOutputJetTrees( string treename, int jetIndex
 		}
 		if (hlt35_jet && !other_llpjet_hlt_jet) {
 			TRandom3 hlt_rng_jet(lumiNum * 1000033u + (UInt_t)eventNum);
-			hlt_prescale_weight_jet = (hlt_rng_jet.Uniform() < 0.7233) ? 1.0f : 0.0f;
+			hlt_prescale_weight_jet = (hlt_rng_jet.Uniform() < GetHLT35KeepProbability()) ? 1.0f : 0.0f;
 		}
 	}
 	if (!isData && currentEra_ == "2023postBPix") {

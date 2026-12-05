@@ -42,7 +42,12 @@ score_mode_global = "Normal" # "InclusiveOnly", "DepthOnly"
 #                          whole dataset regardless of which era it simulates.
 #   lumi_frac            : that sample's era share of the total luminosity
 #                          (era1 preEE 0.1282, era2 postEE+preBPix 0.7165,
-#                          era3 postBPix 0.1553). This replaces the old
+#                          era3 postBPix 0.1553). Samples produced in all four
+#                          campaigns (new central MH125) have a separate
+#                          2023preBPix file: postEE 0.4281 + preBPix 0.2883.
+#                          The "2022" chain here is really preBPix (data includes
+#                          2023C), so its --sig22 list holds preEE, postEE AND
+#                          2023preBPix for those samples. This replaces the old
 #                          Scale(lumi_20xx / lumi_total) calls, which applied one
 #                          factor to a whole chain and so weighted the eras within
 #                          that chain equally instead of by their own lumi shares.
