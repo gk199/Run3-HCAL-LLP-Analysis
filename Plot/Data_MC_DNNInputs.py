@@ -199,8 +199,8 @@ def make_plot(var, data_vals, mc_vals, outdir):
     legend = ROOT.TLegend(0.60, 0.70, 0.85, 0.85)
     legend.SetBorderSize(0)
     legend.SetFillStyle(0)
-    legend.AddEntry(h_data, "Data (Z #rightarrow #mu#mu)", "lep")
-    legend.AddEntry(h_mc, "W+jets MC", "l")
+    legend.AddEntry(h_data, "Data (Z #rightarrow #mu#mu skim)", "lep")
+    legend.AddEntry(h_mc, "2022 W+jets MC", "l")
     legend.Draw()
 
     stamp = ROOT.TLatex()
