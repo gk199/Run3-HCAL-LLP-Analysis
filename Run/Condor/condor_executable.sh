@@ -63,7 +63,8 @@ pip3 install zipp
 
 echo "Evaluating DNN..."
 # preBPix eras (data 2022 + 2023C; MC 2022preEE, 2022postEE, 2023preBPix) --> cat12 models; postBPix --> cat3
-if echo "$ds_in" | grep -qE "Run2022|Run2023C|2022preEE|2022postEE|2023preBPix"; then
+# v8 central MC paths use campaign names: Run3Summer22 / Run3Summer22EE / Run3Summer23DR are preBPix (Run3Summer23BPixDR is not matched)
+if echo "$ds_in" | grep -qE "Run2022|Run2023C|2022preEE|2022postEE|2023preBPix|Run3Summer22|Run3Summer23DR"; then
     DNN_DEPTH="Evaluate/depth_model_v7_cat12.keras"
     DNN_INCL="Evaluate/inclusive_model_v7_cat12.keras"
 else
