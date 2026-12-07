@@ -51,6 +51,14 @@ echo "Timestamp: $(date '+%Y-%m-%d %H:%M:%S')\n"
 
 # ----- Add scores ----- #
 
+# Set by condor_run.py --no_scores. Many jobs loading python packages from AFS at once crash (Bus error), so for large
+# submissions the scores are added to the hadded files instead
+if [ "$ADD_SCORES" == "0" ]; then
+    echo "Skipping DNN scores (ADD_SCORES=0)"
+    sleep 5
+    exit 0
+fi
+
 echo "Setting up DNN environment..."
 
 echo "Unpacking classifier information:"

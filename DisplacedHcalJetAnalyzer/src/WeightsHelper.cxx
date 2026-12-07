@@ -221,18 +221,62 @@ double DisplacedHcalJetAnalyzer::GetNEventsProduced(string infiletag){
 
     // Central Samples, high stats (MH125), ntupler datasets "CentralSignal_RAW_HToSSTo4B_*"
     // DAS: /HTo2LongLivedTo4b_MH-125_MFF-<MS>_CTau-<CTau>mm_TuneCP5_13p6TeV_pythia8/Run3Summer2*/GEN-SIM-RAW
-    // 40M events produced in each campaign: Run3Summer22 (2022preEE), Run3Summer22EE (2022postEE),
-    // Run3Summer23 (2023preBPix) and Run3Summer23BPix (2023postBPix). Same N in every era, so one key covers all four
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau3000"]  = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau10000"] = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau3000"]  = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau10000"] = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau3000"]  = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau10000"] = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau3000"]  = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau10000"] = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau3000"]  = 40000000;
-    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau10000"] = 40000000;
+    // N differs per campaign, so each key carries the campaign name: Run3Summer22 (2022preEE), Run3Summer22EE (2022postEE),
+    // Run3Summer23 (2023preBPix), Run3Summer23BPix (2023postBPix). Keys match the input file path, e.g.
+    // .../Central_RAW_HToSSTo4B_MH125_MS15_CTau3000_Run3Summer22DRPremix_v8/... (no era-less fallback key on purpose:
+    // an unmatched path gives the "Could not identify the proper NEvents" warning instead of a wrong N).
+    // N = DAS "nevents" of the GEN-SIM-RAW dataset (dasgoclient -query="summary dataset=<dataset>"), checked 6 Dec 2026.
+    // Exception: 7 samples have a few lumis (1000 events each) missing from the final v8 ntuple lists of 7 Dec 2026. For these
+    // N = DAS - 1000 * (missing lumis), i.e. the events that are in the ntuples. Go back to the DAS number if they are recovered.
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau3000_Run3Summer22DRPremix"]      = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau3000_Run3Summer22EEDRPremix"]    = 3000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau3000_Run3Summer23DRPremix"]      = 2638666; // DAS 2664666, 26 lumis missing in v8 ntuples
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau3000_Run3Summer23BPixDRPremix"]  = 1329333;
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau10000_Run3Summer22DRPremix"]     = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau10000_Run3Summer22EEDRPremix"]   = 3000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau10000_Run3Summer23DRPremix"]     = 2665666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS15_CTau10000_Run3Summer23BPixDRPremix"] = 1333333;
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau3000_Run3Summer22DRPremix"]      = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau3000_Run3Summer22EEDRPremix"]    = 3000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau3000_Run3Summer23DRPremix"]      = 2662666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau3000_Run3Summer23BPixDRPremix"]  = 1331333; // DAS 1333333, 2 lumis missing in v8 ntuples
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau10000_Run3Summer22DRPremix"]     = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau10000_Run3Summer22EEDRPremix"]   = 2983000; // DAS 2993000, 10 lumis missing in v8 ntuples
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau10000_Run3Summer23DRPremix"]     = 2665666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS23_CTau10000_Run3Summer23BPixDRPremix"] = 1332333;
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau3000_Run3Summer22DRPremix"]      = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau3000_Run3Summer22EEDRPremix"]    = 2999000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau3000_Run3Summer23DRPremix"]      = 2665666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau3000_Run3Summer23BPixDRPremix"]  = 1332333;
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau10000_Run3Summer22DRPremix"]     =  998000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau10000_Run3Summer22EEDRPremix"]   = 2997000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau10000_Run3Summer23DRPremix"]     = 2666666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS30_CTau10000_Run3Summer23BPixDRPremix"] = 1333333;
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau3000_Run3Summer22DRPremix"]      = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau3000_Run3Summer22EEDRPremix"]    = 3000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau3000_Run3Summer23DRPremix"]      = 2664666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau3000_Run3Summer23BPixDRPremix"]  = 1322333; // DAS 1328333, 6 lumis missing in v8 ntuples
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau10000_Run3Summer22DRPremix"]     = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau10000_Run3Summer22EEDRPremix"]   = 2998000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau10000_Run3Summer23DRPremix"]     = 2661666; // DAS 2666666, 5 lumis missing in v8 ntuples
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS40_CTau10000_Run3Summer23BPixDRPremix"] = 1333333;
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau3000_Run3Summer22DRPremix"]      =  998000; // DAS 1000000, 2 lumis missing in v8 ntuples
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau3000_Run3Summer22EEDRPremix"]    = 2999999;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau3000_Run3Summer23DRPremix"]      = 2664666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau3000_Run3Summer23BPixDRPremix"]  = 1333333;
+
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau10000_Run3Summer22DRPremix"]     = 1000000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau10000_Run3Summer22EEDRPremix"]   = 2997000;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau10000_Run3Summer23DRPremix"]     = 2664666;
+    MCTag_to_NEvents["HToSSTo4B_MH125_MS55_CTau10000_Run3Summer23BPixDRPremix"] = 1306333; // DAS 1333333, 27 lumis missing in v8 ntuples
 
     // MCTag_to_NEvents["LLP_MC_125_mX50_batch1"] = 998000;
     // MCTag_to_NEvents["LLP_MC_125_mX50_batch2"] = 2994000;

@@ -52,6 +52,8 @@ def parseArgs():
     parser.add_argument("-s", "--setup_only", action="store_true", help="Setup jobs only") 
     parser.add_argument("-t", "--test",       action="store_true", help="Submit test job only") 
     parser.add_argument("-d", "--debug",      action="store_true", help="Debug") 
+    parser.add_argument("-n", "--files_per_job", action="store", type=int, default=0, help="Fixed number of input files per job (default 0: group files up to ~15 GB using the disk usage file)")
+    parser.add_argument("--no_scores",        action="store_true", help="Do not add DNN scores in the job (add them after hadd instead)")
     parser.add_argument("-f", "--flag",       action="store", default="", help="Flag to append to Job_ directory")
 
     args = parser.parse_args()
@@ -93,6 +95,8 @@ def main():
     test        = args.test
     debug       = args.debug
     flag        = args.flag
+    files_per_job = args.files_per_job
+    no_scores     = args.no_scores
 
     flavor="workday" #"workday"
     #if "LLPskim_2023Cv4" in flag: flavor="workday"
@@ -141,6 +145,12 @@ def main():
 
             #infile_tag  = line_temp.split("/")[-1].replace(".root","")
             infile_paths_temp.append( line_temp )
+
+            if files_per_job > 0:
+                if len(infile_paths_temp) >= files_per_job:
+                    input_list.append( infile_paths_temp )
+                    infile_paths_temp = []
+                continue
 
             if line_temp.split("store")[-1] in file_sizes: 
                 infile_paths_sizes += file_sizes[line_temp.split("store")[-1]]
@@ -220,6 +230,9 @@ def main():
     os.system( "echo '+JobFlavour = \""+flavor+"\"' >> condor_submit.cmd")
     os.system( "echo 'output_destination = root://eosuser.cern.ch/"+output_dir+"/' >> condor_submit.cmd")
     os.system( "echo 'transfer_input_files = "+transfer_input_files+" ' >> condor_submit.cmd" )
+
+    # read by condor_executable.sh
+    if no_scores: os.system( "echo 'environment = \"ADD_SCORES=0\"' >> condor_submit.cmd" )
 
     for i in range( len(input_list) ):
 
