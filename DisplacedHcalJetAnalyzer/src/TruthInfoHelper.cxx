@@ -405,7 +405,20 @@ void DisplacedHcalJetAnalyzer::InitializeLifetimeReweighting( string infiletag )
 		return; // Not signal
 	}
 
-	string infiletag_partial = infiletag.substr( infiletag.find(str_first)+str_first.length(), infiletag.length() );
+	// Find "CTau" followed by a number. Skip the hyphen in DAS-style names ("CTau-3000mm"), otherwise it is read as a minus sign
+	size_t ctau_pos = string::npos;
+	for( size_t p = infiletag.find(str_first); p != string::npos; p = infiletag.find(str_first, p+1) ){
+		size_t p_num = p + str_first.length();
+		if( p_num < infiletag.length() && infiletag[p_num] == '-' ) p_num++;
+		if( p_num < infiletag.length() && isdigit(infiletag[p_num]) ){ ctau_pos = p_num; break; }
+	}
+
+	if( ctau_pos == string::npos ){
+		cout<<"WARNING: No lifetime value found after CTau in "<<infiletag<<". Setting lifetime as: "<<ctau_sample<<endl;
+		return;
+	}
+
+	string infiletag_partial = infiletag.substr( ctau_pos );
 
 	// End String (either the following _ or . or /)
 	vector<string> vecstr_last = {".", "_", "/"};
