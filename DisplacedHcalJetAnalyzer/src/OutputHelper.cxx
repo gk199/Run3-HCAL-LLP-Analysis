@@ -619,7 +619,7 @@ float DisplacedHcalJetAnalyzer::GetEventHLTHTWeight( float HT ){
     if( isData ) return 1.0;
 
     // ============================================================
-    // 2023postBPix
+    // derived using 2023postBPix but use for all eras
     // ============================================================
 
     // HT170 SF DisplacedTrack
@@ -673,16 +673,15 @@ float DisplacedHcalJetAnalyzer::GetEventHLTHTWeight( float HT ){
     const double *HT_DT, *SF_DT, *HT_I1P, *SF_I1P, *HT_I, *SF_I;
     int N_DT, N_I1P, N_I;
 
-    if (currentEra_ == "2023postBPix") {
+//    if (currentEra_ == "2023postBPix") {
         HT_DT  = HT_DisplacedTrack_23post;          SF_DT  = SF_DisplacedTrack_23post;          N_DT  = N_DisplacedTrack_23post;
         HT_I1P = HT_Inclusive1PtrkShortSig5_23post; SF_I1P = SF_Inclusive1PtrkShortSig5_23post; N_I1P = N_Inclusive1PtrkShortSig5_23post;
         HT_I   = HT_Inclusive_23post;               SF_I   = SF_Inclusive_23post;               N_I   = N_Inclusive_23post;
-    }
-    // to be implemented:
-    // else if (currentEra_ == "2022postEE" || currentEra_ == "2023preBPix") { ... }
-    else {
-        return 1.0;
-    }
+//    }
+//     else if (currentEra_ == "2022postEE" || currentEra_ == "2023preBPix") { ... }
+//    else {
+//        return 1.0;
+//    }
 
     for (int i = 0; i < (int)HLT_Names.size(); i++) {
 
