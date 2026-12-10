@@ -35,7 +35,11 @@ python3 Evaluate/ScoresToEventBased_iterate.py -f /eos/cms/store/group/phys_exot
 python3 Evaluate/ScoresToEventBased.py -f /eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v*/<filename>.root -t NoSel -d Evaluate/depth_model_v4_LLPanywhere.keras -i Evaluate/inclusive_model_v4_train80.keras -c Evaluate/norm_constants_v4.csv -m filewrite
 
 ```
-A bash script `AddScores.sh` is also useful for the score addition, with documentation in the `Run/Condor` directory as well. 
+A bash script `AddScores.sh` is also useful for the score addition, with documentation in the `Run/Condor` directory as well. This often needs to be run in a tmux session, since adding scores can take a while. To start a persistent session on lxplus (following these [instructions](https://hsf-training.github.io/analysis-essentials/shell-extras/persistent-screen.html)):
+```
+systemctl --user start tmux.service
+tmux a
+```
 
 ## Plot DNN Scores
 DNN scores for the signal and background are plotted with a python script. 
