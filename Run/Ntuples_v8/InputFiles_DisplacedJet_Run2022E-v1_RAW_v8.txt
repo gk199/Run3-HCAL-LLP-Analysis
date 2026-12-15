@@ -726,3 +726,8 @@ root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-
 root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261204_225725/0000/output_593.root
 root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261204_225725/0000/output_594.root
 root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261204_225725/0000/output_595.root
+root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261208_205420/0000/output_1.root
+root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261208_205420/0000/output_2.root
+root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261208_205420/0000/output_3.root
+root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261208_205420/0000/output_4.root
+root://cmsxrootd.fnal.gov///store/user/gkopp/DisplacedJet/DisplacedJet_Run2022E-v1_RAW_v8_partial/261208_205420/0000/output_5.root

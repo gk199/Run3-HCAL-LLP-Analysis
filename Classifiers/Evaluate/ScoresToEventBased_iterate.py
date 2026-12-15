@@ -202,7 +202,7 @@ class ModelHandler:
             print("wrote to file")  
 
 class Runner:
-    def __init__(self, input_file=None, filepath=None, mode="train", num_classes=3, inclusive=False, load=True, tree="NoSel", depth_model_keras=None, incl_model_keras="inclusive_model.keras", constants=None):
+    def __init__(self, input_file=None, filepath=None, mode="train", num_classes=3, inclusive=False, load=True, tree="NoSel", depth_model_keras=None, incl_model_keras="inclusive_model.keras", constants=None, output_dir=None):
         self.mode = mode
         self.num_classes = num_classes
         self.inclusive = inclusive
@@ -214,7 +214,8 @@ class Runner:
         self.depth_model_keras = depth_model_keras
         self.incl_model_keras  = incl_model_keras
         self.constants         = constants
-    
+        self.output_dir        = output_dir # None: write <input>_scores.root next to the input (default, as before)
+
     def run_file_evaluation(self):
 
         print("Evaluating Single File (streaming)...")
@@ -244,6 +245,14 @@ class Runner:
 
         # output_filename = f"{self.sig[:-5]}_{self.tree}_scores.root"
         output_filename = f"{self.sig[:-5]}_scores.root"
+        if self.output_dir is not None: # e.g. v8 re-scoring into Scores_v8Inclusive/, leaving the production _scores.root untouched
+            stem = os.path.basename(self.sig)[:-5]
+            if stem.endswith("_scores"):
+                stem = stem[:-len("_scores")]
+            os.makedirs(self.output_dir, exist_ok=True)
+            output_filename = os.path.join(self.output_dir, f"{stem}_scores.root")
+            if os.path.abspath(output_filename) == os.path.abspath(self.sig):
+                raise SystemExit(f"Output would overwrite the input {self.sig}: choose another --output_dir")
 
         first_write = True
         outfile = None
@@ -255,6 +264,8 @@ class Runner:
 
         include_patterns = ["*"]
         exclude_patterns = ["*_rechit_*"]
+        if self.output_dir is not None:
+            exclude_patterns.append("*_scores_*") # do not carry over score branches from an already-scored input
 
         included = set()
         for p in include_patterns:
@@ -385,6 +396,7 @@ def parseArgs():
     parser.add_argument("-c", "--constants",  action="store", default="norm_constants_v4.csv", help="Norm constants file (.csv)")
     
     parser.add_argument("-m", "--mode",       action="store", default="filewrite", help="Running mode (train, eval, filewrite)")
+    parser.add_argument("-o", "--output_dir", action="store", default=None, help="Write <output_dir>/<input stem>_scores.root instead of next to the input; score branches of the input are dropped")
 
     args = parser.parse_args()
 
@@ -419,7 +431,7 @@ def main():
         print(input_tree)
         print(num_entries)
         if (num_entries > 0):
-            runner = Runner(input_file=input_file, mode=mode, num_classes=2, inclusive=False, tree=input_tree, depth_model_keras=args.depth, incl_model_keras=incl_model_keras, constants=constants)
+            runner = Runner(input_file=input_file, mode=mode, num_classes=2, inclusive=False, tree=input_tree, depth_model_keras=args.depth, incl_model_keras=incl_model_keras, constants=constants, output_dir=args.output_dir)
             runner.run()
     
 if __name__ == "__main__":
