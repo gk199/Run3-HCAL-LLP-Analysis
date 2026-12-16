@@ -28,10 +28,29 @@
 #include "TLegend.h"
 #include "TLatex.h"
 #include "TLine.h"
+#include <TChain.h>
+#include <TCut.h>
+#include <map>
 
 #include <filesystem>
 namespace fs = std::filesystem;
 #endif
+
+//================================================================================================
+// SETTINGS: edit here
+//================================================================================================
+// v8.1 minituples with v8 DNN scores: central MH125 signal (the v8 training signal), one plot per mass and year
+bool run_v8 = true;
+string V8 = "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/";
+vector<string> MS_v8 = {"15", "23", "30", "40", "55"};
+string CTau_v8 = "3000";
+map<string, vector<string>> campaigns_v8 = {{"2022", {"2022preEE", "2022postEE"}}, {"2023", {"2023preBPix", "2023postBPix"}}}; // signal files chained per year
+string PlotDir_v8 = "TrainTest_v8/";
+
+// v5.6 minituples with v7 DNN scores (samples are listed in MakeDNNTrainTestSigEffComparison() at the bottom); runs in addition to v8 if both are true
+bool run_v5p6 = false;
+string PlotDir_v5p6 = "TrainTest/";
+//================================================================================================
 
 //------------------------------------------------------------------------------
 // getTreeFromFile
@@ -192,7 +211,7 @@ void PrintEfficiencyAtCut(TH1F* histTrain, TH1F* histTest, Double_t cutVal, cons
 //------------------------------------------------------------------------------
 // Main per-sample function
 //------------------------------------------------------------------------------
-void TrainTestComparison(string InputFile, string Label, string SigTree, string plotDir)
+void TrainTestComparison(vector<string> InputFile, string Label, string SigTree, string plotDir)
 {
   // ---------------------------------------------------------------
   // Histograms -- fine binning so efficiency curve is smooth
@@ -211,7 +230,8 @@ void TrainTestComparison(string InputFile, string Label, string SigTree, string 
   // ---------------------------------------------------------------
   // Signal tree
   // ---------------------------------------------------------------
-  TTree *tree_sig = getTreeFromFile_tt(InputFile.c_str(), SigTree.c_str());
+  TChain *tree_sig = new TChain(SigTree.c_str()); // several files (e.g. both campaigns of a year) are chained into one sample
+  for (const auto& f : InputFile) tree_sig->Add(f.c_str());
 
   float jet0_Pt, perJet_MatchedLLP_DecayR, perJet_MatchedLLP_Eta;
   float score_depth, score_incl;
@@ -422,28 +442,48 @@ void TrainTestComparison(string InputFile, string Label, string SigTree, string 
 //------------------------------------------------------------------------------
 // Entry point
 //------------------------------------------------------------------------------
-void MakeDNNTrainTestSigEffComparison()
+// each sample: list of files (chained) and its label
+void RunSamples(vector<pair<vector<string>,string>> samples, string SignalTree, string plotDir)
 {
-  string plotDir = "TrainTest/";
   fs::create_directories(plotDir);
 
-  string SignalTree = "NoSel";
-
-  vector<pair<string,string>> samples = { // initialy was with 3.16 minituples, now 5.3 with new DNN scores
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_125_50_CTau3000_scores.root",   "125_mS50"},
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_250_120_CTau10000_scores.root", "250_mS120"},
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_350_160_CTau10000_scores.root", "350_mS160"},
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_350_80_CTau500_scores.root",    "350_mX80"},
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH125_MS50_CTau3000_PU70_2022postEE_scores.root",  "125_mS50_postEE"},
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH250_MS120_CTau10000_PU70_2022postEE_scores.root", "250_mS120_postEE"},
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH350_MS160_CTau10000_PU70_2022postEE_scores.root", "350_mS160_postEE"},
-    {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH350_MS80_CTau500_PU70_2022postEE_scores.root",    "350_mS80_postEE"}
-  };
-
-  for (auto& [file, label] : samples) {
+  for (auto& [files, label] : samples) {
     cout << "\n========================================" << endl;
     cout << "Processing sample: " << label << endl;
     cout << "========================================" << endl;
-    TrainTestComparison(file, label, SignalTree, plotDir);
+    TrainTestComparison(files, label, SignalTree, plotDir);
+  }
+}
+
+void MakeDNNTrainTestSigEffComparison()
+{
+  string SignalTree = "NoSel";
+
+  // v8.1 minituples with v8 DNN scores (samples and options in SETTINGS at the top)
+  if (run_v8) {
+    vector<pair<vector<string>,string>> samples_v8;
+    for (auto& [year, campaigns] : campaigns_v8) {
+      for (auto& ms : MS_v8) {
+        vector<string> files;
+        for (auto& c : campaigns) files.push_back(V8 + "minituple_HToSSTo4B_MH125_MS" + ms + "_CTau" + CTau_v8 + "_Premix_" + c + "_scores.root");
+        samples_v8.push_back({files, "MH125_MS" + ms + "_CTau" + CTau_v8 + "_" + year});
+      }
+    }
+    RunSamples(samples_v8, SignalTree, PlotDir_v8);
+  }
+
+  // v5.6 minituples with v7 DNN scores (set run_v5p6 = true in SETTINGS at the top to run)
+  if (run_v5p6) {
+    vector<pair<vector<string>,string>> samples = { // initialy was with 3.16 minituples, now 5.6 with new DNN scores
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_125_50_CTau3000_scores.root"},   "125_mS50"},
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_250_120_CTau10000_scores.root"}, "250_mS120"},
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_350_160_CTau10000_scores.root"}, "350_mS160"},
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_350_80_CTau500_scores.root"},    "350_mX80"},
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH125_MS50_CTau3000_PU70_2022postEE_scores.root"},  "125_mS50_postEE"},
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH250_MS120_CTau10000_PU70_2022postEE_scores.root"}, "250_mS120_postEE"},
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH350_MS160_CTau10000_PU70_2022postEE_scores.root"}, "350_mS160_postEE"},
+      {{"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_MH350_MS80_CTau500_PU70_2022postEE_scores.root"},    "350_mS80_postEE"}
+    };
+    RunSamples(samples, SignalTree, PlotDir_v5p6);
   }
 }

@@ -1,6 +1,7 @@
 // root -l /afs/cern.ch/work/g/gkopp/2022_LLP_analysis/Run3-HCAL-LLP-Analysis/Classifiers/MakeDNNPerformancePlots_SigBkg.C+'("/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v3.1/minituple_v3.1_LLP_MC_ggH_HToSSTobbbb_MH-125_MS-15_CTau1000_13p6TeV_2024_01_20_TEST.root","125",30,"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v3.1/minituple_v3.1_LLPskim_Run2023Cv3_2024_01_20.root","W+Jets",38)'
 // inputs are minituple signal file, label, color, minituple background file, label, color
 // root -l /afs/cern.ch/work/g/gkopp/2022_LLP_analysis/Run3-HCAL-LLP-Analysis/Classifiers/MakeDNNPerformancePlots_SigBkg.C+'()'
+// v8: cd Classifiers/Archive; root -l -b -q 'MakeDNNPerformancePlots_SigBkg.C+'  -> ROC_Sig_Bkg_v8/{TrainedOn,TestedOn}/ (one ROC plot per mass and year)
 
 // Adapted from https://github.com/cms-lpc-llp/llp_analyzer/blob/master/macros/ObjectStudies/MakeElectronIDMVAPerformancePlots.C by Gillian Kopp
 
@@ -39,11 +40,36 @@
 #include "TLegend.h"
 #include "TEfficiency.h"
 #include "THStack.h"
+#include <TChain.h>
+#include <TCut.h>
+#include <TStyle.h>
+#include <TColor.h>
+#include <TLatex.h>
+#include <map>
 
 #include <filesystem>
 namespace fs = std::filesystem;
 
 #endif
+
+//================================================================================================
+// SETTINGS: edit here
+//================================================================================================
+// v8.1 minituples with v8 DNN scores: central MH125 signal, one ROC plot per mass and year
+string V8 = "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/";
+vector<string> MS_v8 = {"15", "23", "30", "40", "55"};
+string CTau_v8 = "3000";
+map<string, vector<string>> campaigns_v8 = {{"2022", {"2022preEE", "2022postEE"}}, {"2023", {"2023preBPix", "2023postBPix"}}}; // signal files chained per year
+map<string, vector<string>> bkgEras_v8   = {{"2022", {"2022Dv1", "2022Gv1"}},      {"2023", {"2023Cv2", "2023Dv1"}}};      // one era per half of the year; add eras for more stats (slower)
+string PlotDir_v8 = "ROC_Sig_Bkg_v8/";
+
+// v5.6 minituples with v7 DNN scores (kept for reference; samples are listed in MakeDNNPerformancePlots_SigBkg() at the bottom)
+bool run_v5p6 = false;
+string PlotDir_v5p6 = "ROC_Sig_Bkg_v5.6/";
+
+// v8 and v5.6: true: training jets (third_decimal < 8) -> <PlotDir>/TrainedOn/, false: testing jets (>= 8) -> <PlotDir>/TestedOn/; keep one entry to run only that one
+vector<bool> useTrainJets = {true, false};
+//================================================================================================
 
 //------------------------------------------------------------------------------
 // getTreeFromFile
@@ -206,6 +232,21 @@ TGraphAsymmErrors* MakeCurrentWPSigEffVsBkgEffGraph(Double_t signalEff, Double_t
   tmpSigEffVsBkgEff->SetMarkerSize(1.5);
 
   return tmpSigEffVsBkgEff;
+}
+
+//*************************************************************************************************
+// Cut-based working point: fraction of the jets in tree passing "denominator" that also pass the
+// cut-based selection. Signal jets must also be matched to an LLP decaying in the HCAL barrel.
+// Jets without tracks have Track0dEta = Track0dPhi = 0.5 in the minituples, so they pass the track cuts.
+//*************************************************************************************************
+Double_t CutBasedEff(TTree* tree, TCut denominator, bool isSignal, string jet = "jet0_") {
+  TString cutBased = "abs(jet0_Eta) < 1.26 && jet0_Pt >= 40 && jet0_NeutralHadEFrac > 0.8 && jet0_ChargedHadEFrac < 0.1"
+                     " && jet0_S_phiphi < 0.02 && abs(jet0_Track0dEta) > 0.05 && abs(jet0_Track0dPhi) > 0.05 && jet0_LeadingRechitE > 8";
+  if (isSignal) cutBased += " && jet0_isTruthMatched == 1 && jet0_MatchedLLP_DecayR >= 177 && jet0_MatchedLLP_DecayR < 295";
+  cutBased.ReplaceAll("jet0_", jet.c_str()); // "perJet_" for the per jet trees
+
+  Double_t nDenominator = tree->GetEntries(denominator);
+  return (nDenominator > 0) ? tree->GetEntries(denominator && TCut(cutBased.Data())) / nDenominator : 0;
 }
 
 //*************************************************************************************************
@@ -464,6 +505,16 @@ vector<Int_t> colors;
 vector<string> PlotnameSpecific;
 TLegend* legend;
 TCanvas* cv;
+// set in MakeDNNPerformancePlots_SigBkg() from the SETTINGS at the top: do not edit here
+string PlotDir = "ROC_Sig_Bkg_v8/";
+bool FillTrainJets = true; // true: histograms filled with training jets (third_decimal < 8), false: testing jets (third_decimal >= 8)
+
+// Background histograms and cut-based bkg efficiencies: filled once per background sample, reused for every signal mass
+string   CachedBkgKey = "";
+TH1F*    CachedBkg_depth = nullptr;
+TH1F*    CachedBkg_inclusive = nullptr;
+Double_t CachedCutBasedBkgEff_depth = 0;
+Double_t CachedCutBasedBkgEff_inc = 0;
 
 void SetupPlots()
 {
@@ -471,7 +522,7 @@ void SetupPlots()
   GraphLabels.clear();
   PlotnameSpecific.clear();
 
-  legend = new TLegend(0.42,0.12,0.9,0.34);
+  legend = new TLegend(0.55,0.12,0.9,0.34);
   legend->SetTextSize(0.03);
   legend->SetBorderSize(0);
   legend->SetFillStyle(0);
@@ -486,13 +537,14 @@ bool fileExists(const std::string& filename) {
 
 //*************************************************************************************************
 //*************************************************************************************************
-void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree, string InputFile2, string Label2, string BkgTree, Int_t Option, Int_t Option2, Int_t Option3, string plotType)
-{  
+void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree, vector<string> InputFile2, string Label2, string BkgTree, Int_t Option, Int_t Option2, Int_t Option3, string plotType)
+{
   string label = "";
   if (Label != "") label = "_" + Label;
 
-  string plotDir = "ROC_Sig_Bkg_v5.6/" + plotType + "/"; // trained on if third_decimal < 8
-  if (plotType == "") plotDir = "ROC_Sig_Bkg_v5.6/";
+  string plotDir = PlotDir + plotType + "/"; // trained on if third_decimal < 8
+  if (plotType == "") plotDir = PlotDir;
+  fs::create_directories(plotDir);
 
   //--------------------------------------------------------------------------------------------------------------
   // Histograms
@@ -558,7 +610,8 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
   }
 
     // preselection cuts -- here is where we specify the signal region based on LLP truth information 
-  TFile *myReducedFile = new TFile("/afs/cern.ch/work/g/gkopp/2022_LLP_analysis/Run3-HCAL-LLP-Analysis/Classifiers/temp.root", "RECREATE"); // preventing error "This error is symptomatic of a Tree created as a memory-resident Tree"
+  // local /tmp, not AFS: recreating a still-open file on AFS leaves a .__afs* file behind for every sample
+  TFile *myReducedFile = new TFile(Form("/tmp/%s_DNNPerformancePlots_temp.root", gSystem->GetUserInfo()->fUser.Data()), "RECREATE"); // preventing error "This error is symptomatic of a Tree created as a memory-resident Tree"
   TTree *tree_sig_reduced = tree_sig->CopyTree(SignalSelection, "", tree_sig->GetEntries(), 0); // no cuts needed for already jet matched tree
   TTree *tree_sig_reduced_inc = tree_sig->CopyTree(SignalSelection_inc, "", tree_sig->GetEntries(), 0);
 
@@ -581,7 +634,7 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
     int third_decimal = static_cast<int>(std::floor(jet0_Pt * 1000)) % 10;
     // eventually need to fill with weights
     // don't evaluate performance using training events
-    if (third_decimal < 8) Signal_DNN_depth->Fill(score_depth_sig);
+    if ((third_decimal < 8) == FillTrainJets) Signal_DNN_depth->Fill(score_depth_sig);
   } 
   cout << "Total Inclusive Entries (signal): " << tree_sig_reduced_inc->GetEntries() << "\n";
   int nentries_inc = tree_sig_reduced_inc->GetEntries();
@@ -590,13 +643,18 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
     if (ientry % 100000 == 0) cout << "Event " << ientry << endl;
 
     int third_decimal = static_cast<int>(std::floor(jet0_Pt * 1000)) % 10;
-    if (third_decimal < 8) Signal_DNN_inclusive->Fill(score_inclusive_sig);
+    if ((third_decimal < 8) == FillTrainJets) Signal_DNN_inclusive->Fill(score_inclusive_sig);
   } 
   //*****************************************************************************************
   // Get background distribution
   //*****************************************************************************************
-  TTree *tree_bkg = getTreeFromFile(InputFile2.c_str(), BkgTree.c_str()); 
-  
+  string bkgKey = BkgTree;
+  for (const auto& f : InputFile2) bkgKey += " " + f;
+  bkgKey += FillTrainJets ? " train" : " test";
+  if (bkgKey != CachedBkgKey) { // background is read only once, then reused for the next signal samples
+  TChain *tree_bkg = new TChain(BkgTree.c_str());
+  for (const auto& f : InputFile2) tree_bkg->Add(f.c_str());
+
   float score_depth_bkg, score_inclusive_bkg, jet1_scores_inc_train80;
   bool Pass_WPlusJets; 
 
@@ -607,6 +665,7 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
     tree_bkg->SetBranchAddress("jet0_scores_inc_train80", &score_inclusive_bkg);  
     tree_bkg->SetBranchAddress("jet1_scores_inc_train80", &jet1_scores_inc_train80);  
     tree_bkg->SetBranchAddress("jet0_Pt", &jet0_Pt);
+    tree_bkg->SetBranchAddress("jet0_Eta", &jet0_Eta);
     tree_bkg->SetBranchAddress("jet0_DepthTagCand", &jet0_DepthTagCand);
     tree_bkg->SetBranchAddress("jet0_InclTagCand", &jet0_InclTagCand);
   }
@@ -621,6 +680,16 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
   cout << "Total Entries (background, depth selections): " << tree_bkg->GetEntries("jet0_DepthTagCand && jet1_scores_inc_train80 < 0.2") << "\n";
   cout << "Total Entries (background, inclusive W+jets selections): " << tree_bkg->GetEntries("Pass_WPlusJets && jet0_Pt > 40 && (abs(jet0_Eta) < 1.26)") << "\n";
   cout << "Total Entries (background, inclusive selections): " << tree_bkg->GetEntries("jet0_InclTagCand") << "\n";
+
+  // cut-based working point on the same background jets as the depth and inclusive histograms below
+  CachedCutBasedBkgEff_depth = CutBasedEff(tree_bkg, "jet0_DepthTagCand && jet1_scores_inc_train80 < 0.2", false);
+  CachedCutBasedBkgEff_inc   = CutBasedEff(tree_bkg, "jet0_InclTagCand && abs(jet0_Eta) < 1.26 && jet0_Pt > 40", false);
+
+  if (SigTree.find("PerJet") == std::string::npos) { // data files are large: read only the branches used in the loop
+    tree_bkg->SetBranchStatus("*", 0);
+    for (auto b : {"Pass_WPlusJets", "jet0_scores_depth_LLPanywhere", "jet0_scores_inc_train80", "jet1_scores_inc_train80",
+                   "jet0_Pt", "jet0_Eta", "jet0_DepthTagCand", "jet0_InclTagCand"}) tree_bkg->SetBranchStatus(b, 1);
+  }
   // if (fileExists("background_histograms_trained.root")) {
   //   cout << "Reading from existing root histogram file for background distributions!" << endl;
   //   TFile *histFile = new TFile("background_histograms_trained.root", "READ");
@@ -648,15 +717,25 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
       int third_decimal = static_cast<int>(std::floor(jet0_Pt * 1000)) % 10;
 
       // eventually need to fill with weights
-      if (jet0_DepthTagCand && jet1_scores_inc_train80 < 0.2 && third_decimal < 8) Background_DNN_depth->Fill(score_depth_bkg);
+      if (jet0_DepthTagCand && jet1_scores_inc_train80 < 0.2 && (third_decimal < 8) == FillTrainJets) Background_DNN_depth->Fill(score_depth_bkg);
       // if (Pass_WPlusJets && third_decimal < 8 && jet0_Pt > 40 && (abs(jet0_Eta) < 1.26)) Background_DNN_inclusive->Fill(score_inclusive_bkg);
-      if (jet0_InclTagCand && third_decimal < 8) Background_DNN_inclusive->Fill(score_inclusive_bkg);
+      // same jets as the inclusive signal (|eta| < 1.26, pT > 40): keeps out the 2022 rechit-less endcap jets that score 0.980-0.987
+      if (jet0_InclTagCand && abs(jet0_Eta) < 1.26 && jet0_Pt > 40 && (third_decimal < 8) == FillTrainJets) Background_DNN_inclusive->Fill(score_inclusive_bkg);
     } 
     TFile *outFile = new TFile("background_histograms_trained.root", "RECREATE"); // approach to save the background depth and inclusive hisograms to disk so runs quicker
     Background_DNN_depth->Write();
     Background_DNN_inclusive->Write();
     outFile->Close();
   // }
+    Background_DNN_depth->SetDirectory(0);
+    Background_DNN_inclusive->SetDirectory(0);
+    CachedBkg_depth = Background_DNN_depth;
+    CachedBkg_inclusive = Background_DNN_inclusive;
+    CachedBkgKey = bkgKey;
+  }
+  // each signal sample gets its own copy, since Rebin below changes the histograms
+  Background_DNN_depth = (TH1F*)CachedBkg_depth->Clone(("Background_DNN_depth"+label).c_str());
+  Background_DNN_inclusive = (TH1F*)CachedBkg_inclusive->Clone(("Background_DNN_inclusive"+label).c_str());
 
   //*****************************************************************************************
   // Current Working Points
@@ -712,8 +791,8 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
 
   ROCGraphs.push_back(ROChadd_sigEffBkgEff);
   ROCGraphs.push_back(ROChadd_sigEffBkgEff_inc);
-  GraphLabels.push_back("Depth DNN trained on LLP combination");
-  GraphLabels.push_back("Inclusive DNN trained on LLP combination");
+  GraphLabels.push_back("Depth DNN");
+  GraphLabels.push_back("Inclusive DNN");
   // colors.push_back(Option);
   // colors.push_back(Option2);
   // colors.push_back(Option3);
@@ -772,38 +851,31 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
     }
   }
 
-  float signal_eff = 0;
-  string mass = "";
-  if (InputFile[0].find("MH-125_MS-15") != std::string::npos) { // mh 125 working point, for per jet approach
-    signal_eff = 0.66;
-    mass = "125";
-  }
-  if (InputFile[0].find("350_80") != std::string::npos) { // mh 350 working point, for per jet approach
-    signal_eff = 0.77;
-    mass = "350";
-  }
-  if (InputFile[0].find("125_50") != std::string::npos) { // mh 125 working point, for per jet approach
-    signal_eff = 0.58;
-    mass = "125";
-  }
-  if (InputFile[0].find("250_120") != std::string::npos) { // mh 250 working point, for per jet approach
-    signal_eff = 0.65;
-    mass = "250";
-  }
-  if (InputFile[0].find("350_160") != std::string::npos) { // mh 125 working point, for per jet approach
-    signal_eff = 0.68;
-    mass = "350";
-  }
-  TGraphAsymmErrors* WP_jet_cutflow = MakeCurrentWPSigEffVsBkgEffGraph(signal_eff , 0.0008, "WP_jet_cutflow"+label); 
-  legend->AddEntry(WP_jet_cutflow, Form("Cutflow comparison (mH = %s)", mass.c_str()), "P");
-  WP_jet_cutflow->SetFillColor(kBlack);
-  WP_jet_cutflow->SetMarkerColor(kBlack);
-  WP_jet_cutflow->SetMarkerStyle(34);
-  WP_jet_cutflow->SetMarkerSize(1.5);
-  WP_jet_cutflow->Draw("Psame");  
+  // cut-based working point, computed on the same signal and background jets as the depth and inclusive ROC curves
+  string jet = (SigTree.find("PerJet") == std::string::npos) ? "jet0_" : "perJet_";
+  Double_t cutBasedSigEff_depth = CutBasedEff(tree_sig_reduced, "", true, jet);
+  Double_t cutBasedSigEff_inc   = CutBasedEff(tree_sig_reduced_inc, "", true, jet);
+  cout << "Cut-based WP (" << Label << "), depth jets:     sig eff = " << cutBasedSigEff_depth << ", bkg eff = " << CachedCutBasedBkgEff_depth << endl;
+  cout << "Cut-based WP (" << Label << "), inclusive jets: sig eff = " << cutBasedSigEff_inc   << ", bkg eff = " << CachedCutBasedBkgEff_inc   << endl;
+
+  TGraphAsymmErrors* WP_jet_cutflow = MakeCurrentWPSigEffVsBkgEffGraph(cutBasedSigEff_depth, CachedCutBasedBkgEff_depth, "WP_jet_cutflow"+label);
+  legend->AddEntry(WP_jet_cutflow, "Cut-based (depth jets)", "P");
+  WP_jet_cutflow->SetFillColor(colors[0]);
+  WP_jet_cutflow->SetMarkerColor(colors[0]);
+  WP_jet_cutflow->SetMarkerStyle(20);
+  WP_jet_cutflow->SetMarkerSize(1.2);
+  WP_jet_cutflow->Draw("Psame");
+
+  TGraphAsymmErrors* WP_jet_cutflow_inc = MakeCurrentWPSigEffVsBkgEffGraph(cutBasedSigEff_inc, CachedCutBasedBkgEff_inc, "WP_jet_cutflow_inc"+label);
+  legend->AddEntry(WP_jet_cutflow_inc, "Cut-based (inclusive jets)", "P");
+  WP_jet_cutflow_inc->SetFillColor(colors[1]);
+  WP_jet_cutflow_inc->SetMarkerColor(colors[1]);
+  WP_jet_cutflow_inc->SetMarkerStyle(20);
+  WP_jet_cutflow_inc->SetMarkerSize(1.2);
+  WP_jet_cutflow_inc->Draw("Psame");
 
   TGraphAsymmErrors* WP_BDTcut = MakeCurrentWPSigEffVsBkgEffAtCutValueGraph(Signal_DNN_depth, Background_DNN_depth, "Eff at fixed cut", 0.95);
-  legend->AddEntry(WP_BDTcut, Form("DNN depth = 0.95 point (mH = %s)", mass.c_str()), "P");
+  legend->AddEntry(WP_BDTcut, "Depth DNN = 0.95", "P");
   WP_BDTcut->SetFillColor(TColor::GetPalette().At(0));
   WP_BDTcut->SetMarkerColor(TColor::GetPalette().At(0));
   WP_BDTcut->SetMarkerStyle(34);
@@ -811,7 +883,7 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
   WP_BDTcut->Draw("Psame"); 
 
   TGraphAsymmErrors* WP_BDTcut_inc = MakeCurrentWPSigEffVsBkgEffAtCutValueGraph(Signal_DNN_inclusive, Background_DNN_inclusive, "Eff at fixed cut", 0.95);
-  legend->AddEntry(WP_BDTcut_inc, Form("DNN inclusive = 0.95 (mH = %s)", mass.c_str()), "P");
+  legend->AddEntry(WP_BDTcut_inc, "Inclusive DNN = 0.95", "P");
   WP_BDTcut_inc->SetFillColor(kBlue-5);
   WP_BDTcut_inc->SetMarkerColor(kBlue-5);
   WP_BDTcut_inc->SetMarkerStyle(34);
@@ -826,7 +898,7 @@ void BDTPerformancePlots(vector<string> InputFile, string Label, string SigTree,
     StampCMS( "Internal", 140., 0.14, 0.84, 0.045 );
     cv->SaveAs((plotDir + "Minituple_ROCGraphs_" + plotname + "_overlay.png").c_str());
   }
-  
+
   // separate graph -- signal efficiency vs cut value, full curve
   TGraphAsymmErrors* WP_BDTcut_sig = MakeCurrentWPSigEffVsCutValueGraph(Signal_DNN_depth, "", 0.99);
   TGraphAsymmErrors* WP_BDTcut_bkg = MakeCurrentWPSigEffVsCutValueGraph(Background_DNN_depth, "", 0.99);
@@ -898,6 +970,34 @@ void MakeDNNPerformancePlots_SigBkg()
 
   // Signals
   string SignalTree = "NoSel";
+  string BackgroundTree = "NoSel";
+
+  int Color1 = 30;
+  int Color2 = 38;
+  int Color3 = 48;
+
+  //*****************************************************************************************
+  // v8.1 minituples with v8 DNN scores (samples and options in SETTINGS at the top)
+  //*****************************************************************************************
+  for (bool useTrain : useTrainJets) {
+  FillTrainJets = useTrain;
+  PlotDir = PlotDir_v8 + (useTrain ? "TrainedOn/" : "TestedOn/");
+  for (auto& [year, campaigns] : campaigns_v8) {
+    vector<string> Background_v8;
+    for (auto& era : bkgEras_v8[year]) Background_v8.push_back(V8 + "minituple_data_" + era + "_scores.root");
+
+    for (auto& ms : MS_v8) {
+      vector<string> Signal_v8;
+      for (auto& c : campaigns) Signal_v8.push_back(V8 + "minituple_HToSSTo4B_MH125_MS" + ms + "_CTau" + CTau_v8 + "_Premix_" + c + "_scores.root");
+      BDTPerformancePlots(Signal_v8, "MH125_MS" + ms + "_CTau" + CTau_v8 + "_" + year, SignalTree, Background_v8, "Data" + year, BackgroundTree, Color1, Color2, Color3, "");
+      SetupPlots();
+    }
+  }
+  }
+
+  //*****************************************************************************************
+  // v5.6 minituples with v7 DNN scores (kept for reference, set run_v5p6 = true in SETTINGS at the top to run)
+  //*****************************************************************************************
 
   vector<string> Signal = {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_HToSSTo4B_125_50_CTau3000_scores.root"};
   string SigLabel = "125_mS50";
@@ -940,18 +1040,16 @@ void MakeDNNPerformancePlots_SigBkg()
   string SigLabel8 = "350_mS80_preBPix";
 
   // Backgrounds
-  string BackgroundTree = "NoSel";
-  string Background = "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv1_scores.root";
+  vector<string> Background = {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv1_scores.root"};
   string BkgLabel = "W+Jets";
 
   // pre-BPix version of the background for comparison
-  string Background_preBPix = "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv4_scores.root";
+  vector<string> Background_preBPix = {"/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv4_scores.root"};
 
-  int Color1 = 30;
-  int Color2 = 38;
-  int Color3 = 48;
-
-  vector<string> plotType = {""}; // "_HCAL12", "_HCAL34", "_calor", "_HCAL12_calor", "_HCAL34_calor", 
+  vector<string> plotType = {""}; // "_HCAL12", "_HCAL34", "_calor", "_HCAL12_calor", "_HCAL34_calor",
+  if (run_v5p6) for (bool useTrain : useTrainJets) {
+  FillTrainJets = useTrain;
+  PlotDir = PlotDir_v5p6 + (useTrain ? "TrainedOn/" : "TestedOn/");
   for( auto type: plotType){
     if (type != "") fs::create_directory(type);
     BDTPerformancePlots(Signal, SigLabel, SignalTree, Background, BkgLabel, BackgroundTree, Color1, Color2, Color3, type);
@@ -970,5 +1068,6 @@ void MakeDNNPerformancePlots_SigBkg()
     SetupPlots();
     BDTPerformancePlots(Signal8, SigLabel8, SignalTree, Background_preBPix, BkgLabel, BackgroundTree, Color1, Color2, Color3, type);
     SetupPlots();
+  }
   }
 }
