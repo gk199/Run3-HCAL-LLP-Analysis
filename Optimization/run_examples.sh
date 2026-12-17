@@ -1,3 +1,8 @@
+# v8 DNNs (v8.1/Scores_v8), split by year, ONE WP per (year, category) for all 10 central MH125 points
+# (see README.md, "v8: optimize_cuts_v8.py"). Data and signal are cached, so --optimize can be re-run alone.
+# python3 optimize_cuts_v8.py --data -s v8
+# python3 optimize_cuts_v8.py --signal --optimize -s v8
+
 # with old version
 
 # python3 optimize_cuts.py -i HToSSTo4B_125_50_CTau3000 -s FullRange_100x100_Normal_v5.3 -c -p

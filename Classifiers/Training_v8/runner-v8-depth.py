@@ -138,7 +138,7 @@ class DataProcessor:
         bkg_fps = [filepath + filename for filename in bkg_files] if bkg_files is not None else []
 
         include_patterns = ["jet0*", "jet1*", "Pass*", "era_category", "run"]
-        exclude_patterns = ["*_rechit_*"] # these have type "awkward" which doesn't work with h5 format
+        exclude_patterns = ["*_rechit_*", "*_Tagged_*"] # these have type "awkward" which doesn't work with h5 format. v8: *_Tagged_* (trigger matching, vector<bool>) is new in v8.1
 
         def build_filter(filepath):
             with uproot.open(f"{filepath}:{tree_name}") as tree:
