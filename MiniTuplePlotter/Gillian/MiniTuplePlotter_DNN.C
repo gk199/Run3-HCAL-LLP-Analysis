@@ -29,13 +29,20 @@ void MiniTuplePlotter_DNN(){
 	// vector<string> filetags_all_data_v5 = { "data_2023Cv4_scores"};
 	vector<string> filetags_all_data_v5_2022 = { "data_2022Dv1_scores", "data_2022Ev1_scores", "data_2022Fv1_scores", "data_2022Gv1_scores", "data_2023Cv1_scores", "data_2023Cv2_scores", "data_2023Cv3_scores", "data_2023Cv4_scores"};
 
+	// v8.1 minituples scored with the per-year v8 DNNs (Classifiers/Training_v8/README.md). Not the *_scores.root directly in v8.1/ (old v7 scores)
+	string path_v8 = "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_";
+	vector<string> filetags_signal_v8_2022 = { "HToSSTo4B_MH125_MS15_CTau3000_Premix_2022postEE_scores", "HToSSTo4B_MH125_MS23_CTau3000_Premix_2022postEE_scores", "HToSSTo4B_MH125_MS30_CTau3000_Premix_2022postEE_scores", "HToSSTo4B_MH125_MS40_CTau3000_Premix_2022postEE_scores", "HToSSTo4B_MH125_MS55_CTau3000_Premix_2022postEE_scores"};
+	vector<string> filetags_signal_v8_2023 = { "HToSSTo4B_MH125_MS15_CTau3000_Premix_2023postBPix_scores", "HToSSTo4B_MH125_MS23_CTau3000_Premix_2023postBPix_scores", "HToSSTo4B_MH125_MS30_CTau3000_Premix_2023postBPix_scores", "HToSSTo4B_MH125_MS40_CTau3000_Premix_2023postBPix_scores", "HToSSTo4B_MH125_MS55_CTau3000_Premix_2023postBPix_scores"};
+	vector<string> filetags_data_v8_2022 = { "data_2022Cv1_scores", "data_2022Dv1_scores", "data_2022Ev1_scores", "data_2022Fv1_scores", "data_2022Gv1_scores"};
+	vector<string> filetags_data_v8_2023 = { "data_2023Cv1_scores", "data_2023Cv2_scores", "data_2023Cv3_scores", "data_2023Cv4_scores", "data_2023Dv1_scores", "data_2023Dv2_scores"};
+
 	// ----- Example 1 -----//
 	// - Basic Booleans
 	bool study1 = false;
 	bool study2 = false;
 	bool study3 = false;
 	bool study4 = false;
-	bool study5 = true; // for v3, v5, v6 AN plots
+	bool study5 = true; // AN plots: now v8.1 minituples with v8 DNN scores (was v3, v5, v6)
 	bool study6 = false; // DNN input variable distributions per era
 	bool study7 = false; // Depth energy fractions vs jet pT bins, per era
  	
@@ -237,18 +244,19 @@ void MiniTuplePlotter_DNN(){
 
 	if (study5) {
 
-		// same for signal inclusive and depth tagger now
-		class MiniTuplePlotter DNNscores_signal( filetags_all_signal_v5, path_v5 );
+		// same for signal inclusive and depth tagger now: one set of plots per year (MH125, ctau 3 m; 2022postEE and 2023postBPix)
+		for (auto year : {"2022", "2023"}) {
+		class MiniTuplePlotter DNNscores_signal( string(year) == "2022" ? filetags_signal_v8_2022 : filetags_signal_v8_2023, path_v8 );
 		DNNscores_signal.SetTreeName( "NoSel" );	// TreeName
 		DNNscores_signal.SetPlots({P_jet0_scores_inc_train80}); // These "P_" variables are PlotParams structs defined in PlotParams.h
-		DNNscores_signal.SetOutputFileTag("DNNscores_signal");
-		DNNscores_signal.SetOutputDirectory("DNNscores");				
+		DNNscores_signal.SetOutputFileTag(Form("DNNscores_signal_%s", year));
+		DNNscores_signal.SetOutputDirectory("DNNscores_v8");
 		DNNscores_signal.plot_norm 		  = true; 	// Default = true
 		DNNscores_signal.plot_log  		  = true; 	// Default = true
 		DNNscores_signal.plot_cdf 		  = false;   // Default = false. Cumulative distribution function
-		DNNscores_signal.SetCuts("jet0_InclTagCand == 1"); 		// Apply cuts to all events
+		DNNscores_signal.SetCuts("jet0_InclTagCand == 1 && jet0_EnergyFrac_Depth1 > -1"); 		// Apply cuts to all events. Safety: valid depth energy fraction, as in the analysis
 		DNNscores_signal.SetLegendPosition( 0.6, 0.7, 0.88, 0.88 );										// Manual Legend location
-		DNNscores_signal.SetLegendNames({"m_{H} = 125, m_{S} = 50 GeV", "m_{H} = 250, m_{S} = 120 GeV", "m_{H} = 350, m_{S} = 160 GeV", "m_{H} = 350, m_{S} = 80 GeV"});
+		DNNscores_signal.SetLegendNames({"m_{S} = 15 GeV", "m_{S} = 23 GeV", "m_{S} = 30 GeV", "m_{S} = 40 GeV", "m_{S} = 55 GeV"});
 		DNNscores_signal.use_weight = false; // otherwise plots are 0! 
 		DNNscores_signal.NBins = 30; 									 								// Default = 100
 		DNNscores_signal.Plot();
@@ -261,23 +269,24 @@ void MiniTuplePlotter_DNN(){
 		// pt, eta, truth match
 		DNNscores_signal.ClearFileTrees();
 		DNNscores_signal.SetPlots({P_jet0_scores_inc_train80, P_jet0_scores_depth_LLPanywhere});
-		DNNscores_signal.SetOutputFileTag("DNNscores_signal_truthMatch");
-		DNNscores_signal.SetCuts("jet0_Pt > 40 && abs(jet0_Eta) < 1.5 && jet0_isTruthMatched == 1"); 		
+		DNNscores_signal.SetOutputFileTag(Form("DNNscores_signal_truthMatch_%s", year));
+		DNNscores_signal.SetCuts("jet0_Pt > 40 && abs(jet0_Eta) < 1.5 && jet0_isTruthMatched == 1");
 		DNNscores_signal.Plot();
+		}
 	
 		// -------------------------------------------------------------- //
 		// data inclusive and depth tagger now
-		class MiniTuplePlotter DNNscores_data( filetags_all_data_v5, path_v5 );
+		class MiniTuplePlotter DNNscores_data( filetags_data_v8_2023, path_v8 );
 		DNNscores_data.SetTreeName( "NoSel" );	// TreeName
 		DNNscores_data.SetPlots({P_jet0_scores_inc_train80}); // These "P_" variables are PlotParams structs defined in PlotParams.h
-		DNNscores_data.SetOutputFileTag("DNNscores_data"); 						
-		DNNscores_data.SetOutputDirectory("DNNscores");				
+		DNNscores_data.SetOutputFileTag("DNNscores_data_2023");
+		DNNscores_data.SetOutputDirectory("DNNscores_v8");
 		DNNscores_data.plot_norm 		  = true; 	// Default = true
 		DNNscores_data.plot_log  		  = true; 	// Default = true
 		DNNscores_data.plot_cdf 		  = false;   // Default = false. Cumulative distribution function
-		DNNscores_data.SetCuts("jet0_InclTagCand == 1"); 		// Apply cuts to all events
+		DNNscores_data.SetCuts("jet0_InclTagCand == 1 && jet0_EnergyFrac_Depth1 > -1"); 		// Apply cuts to all events. Safety: valid depth energy fraction, as in the analysis
 		DNNscores_data.SetLegendPosition( 0.6, 0.7, 0.88, 0.88 );										// Manual Legend location
-		DNNscores_data.SetLegendNames({"Dv1", "Dv2"});
+		DNNscores_data.SetLegendNames({"2023 Cv1", "2023 Cv2", "2023 Cv3", "2023 Cv4", "2023 Dv1", "2023 Dv2"});
 		DNNscores_data.NBins = 30; 									 								// Default = 100
 		DNNscores_data.use_weight = true;
 		DNNscores_data.Plot();		
@@ -290,22 +299,22 @@ void MiniTuplePlotter_DNN(){
 
 		DNNscores_data.ClearFileTrees();
 		DNNscores_data.SetPlots({P_jet0_scores_inc_train80, P_jet0_scores_depth_LLPanywhere});
-		DNNscores_data.SetOutputFileTag("DNNscores_data_WPlusJets");
+		DNNscores_data.SetOutputFileTag("DNNscores_data_2023_WPlusJets");
 		DNNscores_data.SetCuts("jet0_Pt > 40 && abs(jet0_Eta) < 1.5 && Pass_WPlusJets"); 		
 		DNNscores_data.use_weight = true;
 		DNNscores_data.Plot();
 
-		class MiniTuplePlotter DNNscores_data_22( filetags_all_data_v5_2022, path_v5 );
+		class MiniTuplePlotter DNNscores_data_22( filetags_data_v8_2022, path_v8 );
 		DNNscores_data_22.SetTreeName( "NoSel" );	// TreeName
 		DNNscores_data_22.SetPlots({P_jet0_scores_inc_train80}); // These "P_" variables are PlotParams structs defined in PlotParams.h
-		DNNscores_data_22.SetOutputFileTag("DNNscores_data_22"); 						
-		DNNscores_data_22.SetOutputDirectory("DNNscores");				
+		DNNscores_data_22.SetOutputFileTag("DNNscores_data_2022");
+		DNNscores_data_22.SetOutputDirectory("DNNscores_v8");
 		DNNscores_data_22.plot_norm 		  = true; 	// Default = true
 		DNNscores_data_22.plot_log  		  = true; 	// Default = true
 		DNNscores_data_22.plot_cdf 		  	  = false;   // Default = false. Cumulative distribution function
-		DNNscores_data_22.SetCuts("jet0_InclTagCand == 1"); 		// Apply cuts to all events
+		DNNscores_data_22.SetCuts("jet0_InclTagCand == 1 && jet0_EnergyFrac_Depth1 > -1"); 		// Apply cuts to all events. Safety: valid depth energy fraction, as in the analysis
 		DNNscores_data_22.SetLegendPosition( 0.6, 0.7, 0.88, 0.88 );										// Manual Legend location
-		DNNscores_data_22.SetLegendNames({"2022 Dv1", "2022 Ev1", "2022 Fv1", "2022 Gv1", "2023 Cv1", "2023 Cv2", "2023 Cv3", "2023 Cv4" });
+		DNNscores_data_22.SetLegendNames({"2022 Cv1", "2022 Dv1", "2022 Ev1", "2022 Fv1", "2022 Gv1"});
 		DNNscores_data_22.NBins = 30; 									 								// Default = 100
 		DNNscores_data_22.use_weight = true;
 		DNNscores_data_22.Plot();		
@@ -318,7 +327,7 @@ void MiniTuplePlotter_DNN(){
 
 		DNNscores_data_22.ClearFileTrees();
 		DNNscores_data_22.SetPlots({P_jet0_scores_inc_train80, P_jet0_scores_depth_LLPanywhere});
-		DNNscores_data_22.SetOutputFileTag("DNNscores_data_22_WPlusJets");
+		DNNscores_data_22.SetOutputFileTag("DNNscores_data_2022_WPlusJets");
 		DNNscores_data_22.SetCuts("jet0_Pt > 40 && abs(jet0_Eta) < 1.5 && Pass_WPlusJets"); 		
 		DNNscores_data_22.use_weight = true;
 		DNNscores_data_22.Plot();
