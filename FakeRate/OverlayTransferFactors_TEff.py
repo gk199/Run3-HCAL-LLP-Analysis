@@ -43,6 +43,7 @@ Era groups (edit ERA_GROUPS to add more):
     2022      2022 C, D, E, F, G
     2023      2023 Cv1, Cv2, Cv3, Cv4, Dv1, Dv2
     combined  2022 vs 2023 (whole years)
+    2023_CD   2023 C (Cv1-Cv4) vs 2023 D (Dv1-Dv2)   [2023_preBPix/postBPix rows of my_scan.txt]
     2022_PU   2022 + 2023 C low PV vs high PV   [v5.6 output only]
     2023_PU   2023 D low PV vs high PV          [v5.6 output only]
 The single-era files come from the per-era rows of my_scan.txt.
@@ -103,6 +104,10 @@ ERA_GROUPS = {
     "combined": [
         ("depth", "2022", "2022"),
         ("depth", "2023", "2023"),
+    ],
+    "2023_CD": [
+        ("depth", "2023_preBPix",  "2023 C (Cv1-Cv4)"),
+        ("depth", "2023_postBPix", "2023 D (Dv1-Dv2)"),
     ],
     "2022_PU": [
         ("depth_lowPV",  "2022_23_preBPix", "2022+23 C low PU"),
