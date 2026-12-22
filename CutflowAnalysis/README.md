@@ -34,6 +34,17 @@ There is also a bash script to do the cutflows, which outputs them in tex to a `
 ```
 Changing the L1 and HLT prescales must be done in the bash script (line 93) as well as the truth information.
 
+## All central MH125, 3 m samples at once (v8.1)
+```
+python3 MultiEraCutflow.py
+```
+Reads the 5 LLP masses in all 4 eras, and writes the tables to `cutflows_v8_MH125_CTau3000/`:
+* `cutflow_byEra.tex`: one table per mass, split by era
+* `cutflow_Run3.tex`, `cutflow_Run3_truth.tex`: sum over eras for all masses, with L1 and HLT prescales / L1 only / neither, without and with LLP truth matching
+* `cutflow_appendix_L1.tex`: events firing `L1_DoubleLLPJet40`, and events passing the L1 without it
+
+Yields include `lumi_frac`, so eras add up to Run 3. The v8 DNN cuts (one set per year) are set at the top of the script. `run_cutflows.sh` still uses the v7 files and the v5.6 cuts, so do not use it for v8.1.
+
 # Lifetime Reweighting Check
 ```
 python3 LifetimeReweight.py --v56-closure --latex

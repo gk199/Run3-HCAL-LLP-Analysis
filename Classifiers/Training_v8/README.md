@@ -116,3 +116,54 @@ done
 - **Blinding:** the scored data files contain both DNN scores. Scoring itself computes no yields. Any check on these files must follow the blinding rules in the top-level `CLAUDE.md`:
   - Allowed: CR, VR, the SR sideband, and the predicted SR.
   - Never: the data count with both DNN cuts passed.
+
+## Scoring the JES / JER variations of the central MC with the v8 taggers
+This is signal MC only: data has no JES or JER variations. The inputs are the merged, unscored files in `v8.1_<var>/`. Do not use the `_scores.root` files there, which have the old v7 scores. The outputs go to `v8.1/Scores_v8_<var>/`:
+
+| `<var>` | Input | Output |
+|---|---|---|
+| `JES_up` | `MiniTuples/v8.1_JES_up/` | `MiniTuples/v8.1/Scores_v8_JES_up/` |
+| `JES_down` | `MiniTuples/v8.1_JES_down/` | `MiniTuples/v8.1/Scores_v8_JES_down/` |
+| `JER_up` | `MiniTuples/v8.1_JER_up/` | `MiniTuples/v8.1/Scores_v8_JER_up/` |
+| `JER_down` | `MiniTuples/v8.1_JER_down/` | `MiniTuples/v8.1/Scores_v8_JER_down/` |
+
+The models are the same per-year pair as for the nominal `Scores_v8/`, chosen from the file name by `samples_v8.year_of`. The file list is `samples_v8.SIGNAL`, the same 40 MH125 files as the nominal scoring. `-o` creates the output folder.
+
+Run one variation per tmux window. Start with `systemctl --user start tmux.service` (see `Classifiers/README.md`) and stay on the same lxplus node so you can reattach. In each window:
+```
+cd Classifiers
+source VirtualEnvs/keras2pt13pt1/bin/activate
+VAR=JES_up                      # window 2: JES_down, window 3: JER_up, window 4: JER_down
+MT=/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples
+IN=$MT/v8.1_$VAR
+OUT=$MT/v8.1/Scores_v8_$VAR/
+ls Training_v8/depth_model_v8_{2022,2023}.keras Training_v8/inclusive_model_v8_{2022,2023}.keras || echo "MISSING MODEL: stop here"
+
+python3 -c "import sys; sys.path.insert(0, 'Training_v8'); import samples_v8 as S; [print(f, S.year_of(f)) for f in S.SIGNAL]" |
+while read f year; do
+    echo "$VAR: $f -> year $year"
+    python3 Evaluate/ScoresToEventBased_iterate.py -f $IN/$f -t NoSel \
+        -d Training_v8/depth_model_v8_${year}.keras -i Training_v8/inclusive_model_v8_${year}.keras \
+        -c Evaluate/norm_constants_v4.csv -m filewrite -o $OUT < /dev/null
+done 2>&1 | tee ~/scores_v8_$VAR.log
+```
+- **Run time:** the nominal signal pass (40 files) took about 4.5 h, so each variation should take about the same. All four can run in parallel, but they may go slower when they share a node.
+- **If a window dies:** rerun the loop. Each file is rewritten from scratch, so a partly written output file is replaced. To redo one file, run the single `python3 ...` line with `f=<file>` and `year=<2022|2023>` set by hand.
+- **Check when done:** every output must have the same `NoSel` entries as its input and all 8 score branches.
+  ```
+  python3 - <<'EOF'
+  import sys, uproot; sys.path.insert(0, "Training_v8"); import samples_v8 as S
+  MT = "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/"
+  for var in ["JES_up", "JES_down", "JER_up", "JER_down"]:
+      bad = 0
+      for f in S.SIGNAL:
+          try:
+              n_in = uproot.open(f"{MT}v8.1_{var}/{f}")["NoSel"].num_entries
+              t = uproot.open(f"{MT}v8.1/Scores_v8_{var}/{f[:-5]}_scores.root")["NoSel"]
+              nsc = len([k for k in t.keys() if "_scores_" in k])
+              if t.num_entries != n_in or nsc != 8: bad += 1; print(var, f, n_in, t.num_entries, nsc)
+          except Exception as e: bad += 1; print(var, f, "ERROR", repr(e)[:100])
+      print(var, "OK" if bad == 0 else f"{bad} BAD", f"({len(S.SIGNAL)} files)")
+  EOF
+  ```
+- **Using them:** point the systematic step of the analysis to `Scores_v8_<var>/` with the per-year v8 working points, the same cuts as nominal `Scores_v8/`.

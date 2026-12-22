@@ -40,11 +40,13 @@ Usage (from FakeRate/):
     python3 OverlayTransferFactors_TEff.py -e 2022_PU 2023_PU   # low vs high PV, from the same directory
 
 Era groups (edit ERA_GROUPS to add more):
-    2022      2022 D, E, F, G
+    2022      2022 C, D, E, F, G
     2023      2023 Cv1, Cv2, Cv3, Cv4, Dv1, Dv2
-    combined  2022 + 2023 C (preBPix)  vs  2023 D (postBPix)
-    2022_PU   2022 + 2023 C low PV vs high PV
-    2023_PU   2023 D low PV vs high PV
+    combined  2022 vs 2023 (whole years)
+    2023_CD   2023 C (Cv1-Cv4) vs 2023 D (Dv1-Dv2)   [2023_preBPix/postBPix rows of my_scan.txt]
+    2022_PU   2022 + 2023 C low PV vs high PV   [v5.6 output only]
+    2023_PU   2023 D low PV vs high PV          [v5.6 output only]
+The single-era files come from the per-era rows of my_scan.txt.
 
 Output: <input_dir>/outPlots_3D/Overlay_LLPskim_TransferFactorOverlayEra_<jet>_<era>.png
 
@@ -76,7 +78,7 @@ debug = False
 era        = "2023"                             # key of ERA_GROUPS
 jet_type   = "leading"                          # "leading", "sub-leading", "combined"
 region     = "CR"                               # "CR" or "VR" (SR is blinded and refused)
-input_dir  = "SidebandBkgPred_PVsplit_exclHLT"  # or "SidebandBkgPred"
+input_dir  = "SidebandBkgPred_PVsplit_exclHLT_v8"  # v8.1 minituples; or "SidebandBkgPred_PVsplit_exclHLT" for v5.6
 error_mode = "divide"                           # "divide" or "CP", see module docstring
 
 CL_1SIGMA = 0.682689492137                      # 68.27% central interval
@@ -85,6 +87,7 @@ CL_1SIGMA = 0.682689492137                      # 68.27% central interval
 # File = <input_dir>/output_3D_hists_<stem>_<jet_type>_<era name>.root
 ERA_GROUPS = {
     "2022": [
+        ("depth", "2022_C", "2022 C"),
         ("depth", "2022_D", "2022 D"),
         ("depth", "2022_E", "2022 E"),
         ("depth", "2022_F", "2022 F"),
@@ -99,8 +102,12 @@ ERA_GROUPS = {
         ("depth", "2023_Dv2", "2023 Dv2"),
     ],
     "combined": [
-        ("depth", "2022_23_preBPix", "2022 + 2023 C"),
-        ("depth", "2023_postBPix",   "2023 D"),
+        ("depth", "2022", "2022"),
+        ("depth", "2023", "2023"),
+    ],
+    "2023_CD": [
+        ("depth", "2023_preBPix",  "2023 C (Cv1-Cv4)"),
+        ("depth", "2023_postBPix", "2023 D (Dv1-Dv2)"),
     ],
     "2022_PU": [
         ("depth_lowPV",  "2022_23_preBPix", "2022+23 C low PU"),
@@ -114,12 +121,12 @@ ERA_GROUPS = {
 
 # Depth-score working points and sideband lower bound used by
 # SidebandParameterization_BkgPred.py, for the plot header only.
-POSTBPIX_ERAS = {"2023_postBPix", "2023_Dv1", "2023_Dv2"}
+# v8 DNNs: one WP per year (my_scan.txt), SB_low = SIDEBAND_LOW for every era.
 DEPTH_CUT = {
-    "preBPix":  {"leading": 0.905, "sub-leading": 0.925},
-    "postBPix": {"leading": 0.985, "sub-leading": 0.995},
+    "2022": {"leading": 0.990, "sub-leading": 0.990},
+    "2023": {"leading": 0.885, "sub-leading": 0.885},
 }
-SB_LOW = {"preBPix": 0.25, "postBPix": 0.8}
+SB_LOW = {"2022": 0.5, "2023": 0.5}
 
 # ------------------------------------------------------------------------------
 def HistNames(region):
@@ -283,7 +290,7 @@ def CutLabelLines(era_names, jet):
     """Header lines describing the depth working point(s) and sideband."""
     periods = []
     for e in era_names:
-        p = "postBPix" if e in POSTBPIX_ERAS else "preBPix"
+        p = e[:4]                                   # year: the v8 WPs are per year
         if p not in periods:
             periods.append(p)
 

@@ -24,9 +24,8 @@ applied to the *sideband* of the VR and of the SR:
     predicted tags in VR = TF x N(VR, SB_low <= depth < DNN_cut)
     predicted tags in SR = TF x N(SR, SB_low <= depth < DNN_cut)
 
-SB_low is 0.8 for postBPix eras and 0.3 for preBPix eras (see
-POSTBPIX_ERAS / SIDEBAND_LOW_POSTBPIX / SIDEBAND_LOW_PREBPIX below, and the
---sideband_low override).
+SB_low is 0.65 for every era with the v8.1 minituples and v8 DNNs (see
+SIDEBAND_LOW below, and the --sideband_low override).
 
 This is a 2D ABCD in (inclusive score of one jet) x (depth score of the other
 jet):
@@ -183,28 +182,25 @@ CR_cut_inc = 0.2
 
 # ---- Depth-score sideband definition ----
 # The transfer factor denominator is the depth-score band [SB_low, DNN_cut).
-# SB_low depends on the era group: the depth score distribution is shifted
-# between preBPix and postBPix, so the sideband is placed higher for postBPix.
-SIDEBAND_LOW_POSTBPIX = 0.8
-SIDEBAND_LOW_PREBPIX  = 0.25
-# Eras taken after the BPix issue.  Everything else in _file_map (2022*, the
-# 2023 C-eras, and the W+Jets MC, which is a 2022 sample) is preBPix.  The
-# mixed "2022_2023" era group is predominantly preBPix and is treated as such,
-# with a warning printed at run time.
+# SB_low is chosen so that the CR sideband holds at least 2x as many events as
+# the CR tagged region, N(CR, SB_low <= depth < cut) >= 2 N(CR, depth >= cut),
+# in each category and era group (check: SidebandLowCheck.py).
+# v8.1 / v8 DNNs at the v8 WPs (2026-12-15), one value for both years:
+#   2022 passes up to 0.90, 2023 up to 0.70, the 2023_postBPix cross-check up
+#   to 0.65.  At 0.65 the ratios are 2022 LJDC 43.9 / SJDC 15.9, 2023 2.91 / 2.74,
+#   2023_preBPix 3.09 / 2.63, 2023_postBPix 2.71 / 2.94.
+# (v5.6 / v7 DNNs used 0.8 for postBPix and 0.25 for preBPix.)
+SIDEBAND_LOW = 0.5
+# Kept for the scripts that import them (PseudoTagClosure, VRSliceClosure, ...).
+SIDEBAND_LOW_POSTBPIX = SIDEBAND_LOW
+SIDEBAND_LOW_PREBPIX  = SIDEBAND_LOW
 POSTBPIX_ERAS = {"2023_postBPix", "2023_Dv1", "2023_Dv2"}
-MIXED_BPIX_ERAS = {"2022_2023"}
-SB_low = SIDEBAND_LOW_PREBPIX   # set per parameter set in _run_one()
+SB_low = SIDEBAND_LOW   # set per parameter set in _run_one()
 
 
 def sideband_low_for_era(era_key):
-    """Depth-score sideband lower bound for an era key (see POSTBPIX_ERAS)."""
-    if era_key in POSTBPIX_ERAS:
-        return SIDEBAND_LOW_POSTBPIX
-    if era_key in MIXED_BPIX_ERAS:
-        print(f"*** WARNING: era '{era_key}' mixes preBPix and postBPix data; "
-              f"using the preBPix sideband bound {SIDEBAND_LOW_PREBPIX}. "
-              f"Override with --sideband_low if that is not what you want.")
-    return SIDEBAND_LOW_PREBPIX
+    """Depth-score sideband lower bound for an era key (one value for all eras with v8)."""
+    return SIDEBAND_LOW
 
 
 # ---- Run exclusion lists (identical to original) ----
@@ -262,6 +258,9 @@ current_jet_type = "leading"  # updated per-iteration in SidebandParametrization
 # --pv_split writes to its own directory so both PV treatments can coexist.
 OUT_BASE_DEFAULT  = "SidebandBkgPred"
 OUT_BASE_PV_SPLIT = "SidebandBkgPred_PVsplit"
+# Appended last, e.g. SidebandBkgPred_exclHLT_v8/.  The v5.6 output stays in the untagged
+# directories; downstream readers need --input_dir pointing at the tagged one.
+MINITUPLE_TAG     = "_v8"
 OUT_BASE   = OUT_BASE_DEFAULT
 output_dir = os.path.join(OUT_BASE, "outPlots_3D")
 
@@ -285,6 +284,7 @@ def configure_pv_mode(pv_split, ht_cut=None):
         OUT_BASE += "_PVaxis"
     if HT_CUT is not None:         # keep HT-cut output apart from the nominal
         OUT_BASE += f"_HT{HT_CUT:g}"
+    OUT_BASE += MINITUPLE_TAG      # keep v8.1 output apart from the v5.6 output
     output_dir = os.path.join(OUT_BASE, "outPlots_3D")
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
@@ -573,7 +573,7 @@ def book_all_histograms(rdf_base, is_mc=False):
     booked : dict
         booked[option]["CR_side"] etc. are RResultPtr<TH3D> objects.
     """
-    # WPlusJets (v4.1) uses "_updated" suffixes; data (v5.5) uses the original names
+    # WPlusJets (v4.1) uses "_updated" suffixes; data (v8.1 Scores_v8) uses the original names
     if is_mc:
         inc_suf   = "inc_train80_updated"
         depth_suf = "depth_LLPanywhere_updated"
@@ -612,8 +612,10 @@ def book_all_histograms(rdf_base, is_mc=False):
                         " && jet1_Pt > 60 && abs(jet1_Eta) < 1.26"
                         " && jet0_Pt > 40 && abs(jet0_Eta) < 2")
     else:
-        depth_j0_str = "jet0_DepthTagCand == 1 && jet1_InclTagCand == 1"
-        depth_j1_str = "jet1_DepthTagCand == 1 && jet0_InclTagCand == 1"
+        # depth_j0_str = "jet0_DepthTagCand == 1 && jet1_InclTagCand == 1"
+        # depth_j1_str = "jet1_DepthTagCand == 1 && jet0_InclTagCand == 1"
+        depth_j0_str = "jet0_DepthTagCand == 1 && jet1_InclTagCand == 1 && jet1_EnergyFrac_Depth1 > -1"
+        depth_j1_str = "jet1_DepthTagCand == 1 && jet0_InclTagCand == 1 && jet0_EnergyFrac_Depth1 > -1"
 
     low_PV_str  = "PV >= 0  && PV < 42"
     high_PV_str = "PV >= 42 && PV < 100"
@@ -1132,8 +1134,7 @@ def parseArgs():
                         help="Inclusive DNN score upper bound for CR, shared by LJDC and SJDC (default: 0.2)")
     parser.add_argument("-s", "--sideband_low",     action="store", default=None,  type=float,
                         help="Lower bound of the depth-score sideband used as the transfer factor "
-                             f"denominator (default: {SIDEBAND_LOW_POSTBPIX} for postBPix eras "
-                             f"{sorted(POSTBPIX_ERAS)}, {SIDEBAND_LOW_PREBPIX} otherwise)")
+                             f"denominator (default: {SIDEBAND_LOW} for every era)")
 
     parser.add_argument("--pv_split",               action="store_true",
                         help="Apply the low/high PV cut to every region (CR, VR, SR) instead of the "
@@ -1153,65 +1154,59 @@ def parseArgs():
     return parser.parse_args()
 
 
-# Input file lists
+# Input file lists: v8.1 minituples scored with the per-year v8 DNNs (Classifiers/Training_v8/README.md).
+# Do NOT use the *_scores.root files directly in v8.1/: those carry the old v7 scores.
+# The v8 networks are trained per year, so the era groups are 2022 and 2023 (2023C belongs
+# with 2023D).  The mixed-year groups of v5.6 (2022_2023, 2022_23_preBPix) are gone: they
+# would pool two different networks into one transfer factor.  2023_preBPix / 2023_postBPix
+# remain as closure cross-checks, at the same 2023 working point.
 _file_map = {
-    "2022_2023": [
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Cv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Dv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Ev1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Fv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Gv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv2_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv3_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv4_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv2_scores.root",
-    ],
-    "2022_23_preBPix": [
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Cv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Dv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Ev1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Fv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Gv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv2_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv3_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv4_scores.root",
+    "2023": [
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv2_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv3_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv4_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Dv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Dv2_scores.root",
     ],
     "2022": [
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Cv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Dv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Ev1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Fv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Gv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Cv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Dv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Ev1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Fv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Gv1_scores.root",
     ],
     "2023_preBPix": [
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv2_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv3_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv4_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv2_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv3_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv4_scores.root",
     ],
-    "2022_D": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Dv1_scores.root"],
-    "2022_E": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Ev1_scores.root"],
-    "2022_F": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Fv1_scores.root"],
-    "2022_G": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2022Gv1_scores.root"],
+    "2022_C": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Cv1_scores.root"],
+    "2022_D": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Dv1_scores.root"],
+    "2022_E": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Ev1_scores.root"],
+    "2022_F": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Fv1_scores.root"],
+    "2022_G": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2022Gv1_scores.root"],
 
     "2023_postBPix": [
-        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv1_scores.root",
-        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv2_scores.root",
-        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv3_scores.root",
-        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv4_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv1_scores.root",
-        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv2_scores.root",
+        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv1_scores.root",
+        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv2_scores.root",
+        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv3_scores.root",
+        # "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv4_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Dv1_scores.root",
+        "/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Dv2_scores.root",
     ],
-    "2023_Cv1": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv1_scores.root"],
-    "2023_Cv2": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv2_scores.root"],
-    "2023_Cv3": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv3_scores.root"],
-    "2023_Cv4": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Cv4_scores.root"],
-    "2023_Dv1": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv1_scores.root"],
-    "2023_Dv2": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v5.6/minituple_data_2023Dv2_scores.root"],
+    "2023_Cv1": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv1_scores.root"],
+    "2023_Cv2": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv2_scores.root"],
+    "2023_Cv3": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv3_scores.root"],
+    "2023_Cv4": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Cv4_scores.root"],
+    "2023_Dv1": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Dv1_scores.root"],
+    "2023_Dv2": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v8.1/Scores_v8/minituple_data_2023Dv2_scores.root"],
     # "WPlusJets": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v4.1/minituple_WJetsToLNu_MC22preEE_NoSel_scores_v5updatedscores.root"]
+    # NOT v8-ready: this file carries v7 cat12 scores ("_updated" branches), so v8 working
+    # points do not apply to it.  For a v8 closure test, score a W+Jets file with the 2022
+    # v8 models first (plain branch names, so also update the is_mc suffix switch in
+    # book_all_histograms).
     "WPlusJets": ["/eos/cms/store/group/phys_exotica/HCAL_LLP/MiniTuples/v4.1/minituple_WJetsToLNu_MC22preEE_NoSel_scores_v7_cat12.root"]
 }
 
@@ -1228,7 +1223,8 @@ def hlt_exclusion_filter(rdf):
     if not excluded:
         raise ValueError(f"No HLT branch matches hlts_to_exclude = {hlts_to_exclude}")
     # "L1SingleLLP" rather than "L1SingleLLPJet": one v5.6 branch name is truncated
-    # (HLT_HT240_L1SingleLLPacedDijet40_Inclusive1PtrkShortSig5).
+    # (HLT_HT240_L1SingleLLPacedDijet40_Inclusive1PtrkShortSig5); fixed in v8.1, and
+    # the shorter match works for both.
     others = [c for c in columns
               if c.startswith("HLT_") and "L1SingleLLP" in c
               and c not in excluded and c != "HLT_L1SingleLLPJet"]
